@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 /**
@@ -103,6 +105,19 @@ class ActivityRepositoryTest {
     second.update("第二個人改的", "event@example.com", STARTS_AT, ENDS_AT, 300);
     assertThatThrownBy(() -> repository.saveAndFlush(second))
         .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+  }
+
+  /** 分頁查詢只取一頁的筆數，並用多查一筆的方式得知還有沒有下一頁，不執行 COUNT。 */
+  @Test
+  void findAllByReturnsOneSliceAndTellsWhetherMoreExist() {
+    repository.saveAndFlush(newActivity("PAGE-0001"));
+    repository.saveAndFlush(newActivity("PAGE-0002"));
+    repository.saveAndFlush(newActivity("PAGE-0003"));
+
+    var slice = repository.findAllBy(PageRequest.of(0, 2, Sort.by("id")));
+
+    assertThat(slice.getContent()).hasSize(2);
+    assertThat(slice.hasNext()).isTrue();
   }
 
   /** 建立一筆欄位齊全的測試活動，只有代碼由呼叫端指定。 */

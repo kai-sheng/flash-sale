@@ -7,11 +7,16 @@ import static org.mockito.Mockito.when;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.entity.Activity;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** ActivityServiceImpl 的單元測試：Repository 用 Mockito 假造，不連資料庫，只驗證業務邏輯。 */
@@ -49,6 +54,19 @@ class ActivityServiceImplTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
+  }
+
+  /** 列表依 id 由小到大排序查詢，並把每筆 Entity 轉成回應資料，保留「是否有下一頁」。 */
+  @Test
+  void listActivitiesQueriesSortedByIdAndMapsToResponses() {
+    var pageable = PageRequest.of(1, 2, Sort.by("id"));
+    when(repository.findAllBy(pageable))
+        .thenReturn(new SliceImpl<>(List.of(storedActivity(3L, 0L)), pageable, true));
+
+    var result = service.listActivities(1, 2);
+
+    assertThat(result.getContent()).extracting(ActivityResponse::id).containsExactly(3L);
+    assertThat(result.hasNext()).isTrue();
   }
 
   /**
