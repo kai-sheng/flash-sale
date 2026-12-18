@@ -62,4 +62,35 @@ Java 與 Spring Boot 的版本、熔斷用的函式庫尚未決定，需要時�
 - 請求進來時讀標頭，沒有就產生；回應時放回標頭。
 - 放進 MDC，讓每一行 log 自動帶上。
 - 換執行緒時（執行緒池、`@Async`、排程、訊息消費者）要自己傳遞，MDC 不會自動跟過去。
+
+## 套件結構
+
+根套件是 `io.github.kaisheng.flashsale`，所有類別都放在它底下。Spring 只從
+`FlashSaleApplication` 所在的套件往下做元件掃描，放在外面的類別不會被註冊。
+
+```
+io.github.kaisheng.flashsale
+├── common
+│   ├── error        錯誤碼與業務例外
+│   ├── web          Correlation ID 等 web 共用元件
+│   └── config       共用設定
+├── controller       接請求與回應，不寫業務邏輯
+├── service          業務邏輯的介面
+│   └── impl         介面的實作，也是交易邊界
+├── repository       資料存取
+├── dto
+│   └── {資源}       請求與回應的資料形狀，例如 dto.activity、dto.order
+└── entity           對應資料表的類別
+```
+
+- 套件名小寫、單數。
+- 類別以資源名開頭，例如 `OrderController`、`OrderService`、`OrderServiceImpl`。
+- 一個類別一個檔案。
+- 不建立空套件，等到有類別要放時才建。
+
+## 錯誤處理
+
+- 業務錯誤一律丟 `BusinessException(ApiErrorCode, ...)`。
+- Controller 不自行 try/catch 包裝錯誤回應。
+- 錯誤回應的格式等學到 Spring MVC 章節後再決定，目前不實作。
  

@@ -28,6 +28,12 @@
       <artifactId>spring-boot-starter</artifactId>
     </dependency>
 
+    <!-- 只為了 HttpStatus 型別；加入 Spring MVC 後由 web starter 間接帶入，屆時可移除 -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-web</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
