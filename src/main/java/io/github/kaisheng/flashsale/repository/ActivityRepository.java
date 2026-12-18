@@ -1,6 +1,8 @@
 package io.github.kaisheng.flashsale.repository;
 
 import io.github.kaisheng.flashsale.entity.Activity;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,4 +30,7 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
    * {@code Slice} 只多查一筆，用來判斷有沒有下一頁。
    */
   Slice<Activity> findAllBy(Pageable pageable);
+
+  /** 用對外 id 查詢，走 public_id 的唯一索引。 */
+  Optional<Activity> findByPublicId(UUID publicId);
 }

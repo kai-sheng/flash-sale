@@ -10,6 +10,7 @@ import io.github.kaisheng.flashsale.entity.Activity;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import io.github.kaisheng.flashsale.service.ActivityService;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -32,11 +33,8 @@ public class ActivityServiceImpl implements ActivityService {
   /** {@inheritDoc} */
   @Override
   @Transactional(readOnly = true)
-  public Versioned<ActivityResponse> getActivity(long id) {
-    var activity =
-        activityRepository
-            .findById(id)
-            .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
+  public Versioned<ActivityResponse> getActivity(UUID id) {
+    var activity = findOrThrow(id);
     return new Versioned<>(ActivityResponse.from(activity), activity.getVersion());
   }
 
@@ -44,7 +42,8 @@ public class ActivityServiceImpl implements ActivityService {
   @Override
   @Transactional(readOnly = true)
   public Slice<ActivityResponse> listActivities(int page, int size) {
-    // 一定要指定排序：沒有 ORDER BY 時資料庫不保證順序，換頁可能重複或漏掉資料
+    // 一定要指定排序：沒有 ORDER BY 時資料庫不保證順序，換頁可能重複或漏掉資料。
+    // 用內部流水號排序（等於建立順序，走叢集索引），只用來排序，不會回傳給用戶端
     var pageable = PageRequest.of(page, size, Sort.by("id"));
     return activityRepository.findAllBy(pageable).map(ActivityResponse::from);
   }
@@ -83,7 +82,7 @@ public class ActivityServiceImpl implements ActivityService {
   @Override
   @Transactional
   public Versioned<ActivityResponse> updateActivity(
-      long id, long expectedVersion, ActivityUpdateRequest request) {
+      UUID id, long expectedVersion, ActivityUpdateRequest request) {
     requireEndAfterStart(request.startsAt(), request.endsAt());
     var activity = findWithVersion(id, expectedVersion);
     activity.update(
@@ -102,7 +101,7 @@ public class ActivityServiceImpl implements ActivityService {
   /** {@inheritDoc} */
   @Override
   @Transactional
-  public void deleteActivity(long id, long expectedVersion) {
+  public void deleteActivity(UUID id, long expectedVersion) {
     var activity = findWithVersion(id, expectedVersion);
     activityRepository.delete(activity);
     // 第二道防線：flush 立刻執行 DELETE ... WHERE id = ? AND version = ?，衝突時在這裡就丟出樂觀鎖例外
@@ -114,15 +113,19 @@ public class ActivityServiceImpl implements ActivityService {
    *
    * <p>第一道防線：用戶端看到的版本已經不是最新的，代表在他編輯期間有人改過，不可覆蓋或刪除。
    */
-  private Activity findWithVersion(long id, long expectedVersion) {
-    var activity =
-        activityRepository
-            .findById(id)
-            .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
+  private Activity findWithVersion(UUID id, long expectedVersion) {
+    var activity = findOrThrow(id);
     if (activity.getVersion() != expectedVersion) {
       throw new BusinessException(ApiErrorCode.PRECONDITION_FAILED);
     }
     return activity;
+  }
+
+  /** 用對外 id 讀出活動，查不到就丟 activity_not_found。 */
+  private Activity findOrThrow(UUID id) {
+    return activityRepository
+        .findByPublicId(id)
+        .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
   }
 
   /** 結束時間必須晚於開始時間，否則丟出 validation_failed，target 是 endsAt。 */

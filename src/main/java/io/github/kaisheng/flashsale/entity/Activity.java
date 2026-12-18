@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * 限量搶購活動，對應資料表 {@code activity}。
@@ -27,6 +28,10 @@ public class Activity {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
+
+  // 對外 id：建立時由程式產生（UUID v4，完全隨機），之後不可修改
+  @Column(name = "public_id", nullable = false, updatable = false, unique = true)
+  private UUID publicId;
 
   @Column(name = "code", nullable = false, length = 32, updatable = false)
   private String code;
@@ -62,6 +67,7 @@ public class Activity {
       Instant startsAt,
       Instant endsAt,
       int totalQuota) {
+    this.publicId = UUID.randomUUID();
     this.code = code;
     this.name = name;
     this.organizerEmail = organizerEmail;
@@ -80,9 +86,14 @@ public class Activity {
     this.totalQuota = totalQuota;
   }
 
-  /** 資料庫產生的流水號；尚未存入時為 null。 */
+  /** 資料庫產生的流水號，只在內部使用（資料表關聯、排序），不可出現在 API；尚未存入時為 null。 */
   public Long getId() {
     return id;
+  }
+
+  /** 對外 id，API 的網址與回應都用它。建立物件時就產生，不必等存入資料庫。 */
+  public UUID getPublicId() {
+    return publicId;
   }
 
   /** 活動代碼，例如 XMAS-2026，全表唯一。 */

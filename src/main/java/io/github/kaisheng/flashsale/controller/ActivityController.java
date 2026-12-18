@@ -9,6 +9,7 @@ import io.github.kaisheng.flashsale.service.ActivityService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,10 +42,11 @@ public class ActivityController {
   /**
    * 查詢單一活動：{@code GET /api/activities/{id}}。
    *
-   * <p>回 200，版本號放在 {@code ETag} 標頭；之後修改或刪除時，用戶端要把它放進 {@code If-Match} 送回來。
+   * <p>{@code id} 是對外的 UUID；不是 UUID 格式（例如舊的流水號）回 400 {@code invalid_format}。回 200，版本號放在 {@code
+   * ETag} 標頭；之後修改或刪除時，用戶端要把它放進 {@code If-Match} 送回來。
    */
   @GetMapping("/{id}")
-  public ResponseEntity<ActivityResponse> getActivity(@PathVariable long id) {
+  public ResponseEntity<ActivityResponse> getActivity(@PathVariable UUID id) {
     var result = activityService.getActivity(id);
     // eTag() 會自動補上雙引號，"3" 是 HTTP 規範的 ETag 格式
     return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.body());
@@ -94,7 +96,7 @@ public class ActivityController {
    */
   @PutMapping("/{id}")
   public ResponseEntity<ActivityResponse> updateActivity(
-      @PathVariable long id,
+      @PathVariable UUID id,
       @RequestHeader("If-Match") String ifMatch,
       @Valid @RequestBody ActivityUpdateRequest request) {
     var result = activityService.updateActivity(id, ETags.parseIfMatch(ifMatch), request);
@@ -108,7 +110,7 @@ public class ActivityController {
    */
   @DeleteMapping("/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void deleteActivity(@PathVariable long id, @RequestHeader("If-Match") String ifMatch) {
+  public void deleteActivity(@PathVariable UUID id, @RequestHeader("If-Match") String ifMatch) {
     activityService.deleteActivity(id, ETags.parseIfMatch(ifMatch));
   }
 
