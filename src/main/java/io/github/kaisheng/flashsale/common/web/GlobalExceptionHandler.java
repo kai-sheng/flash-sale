@@ -7,6 +7,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -41,6 +42,16 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(BusinessException.class)
   ResponseEntity<ApiErrorResponse> handleBusiness(BusinessException ex) {
     return respond(ex.errorCode(), ex.getMessage(), ex.target(), null);
+  }
+
+  /**
+   * 樂觀鎖衝突：寫入時 {@code WHERE version = ?} 找不到資料列，代表讀出之後被別人搶先修改。
+   *
+   * <p>跟 Service 比對 {@code If-Match} 失敗是同一件事，所以回同一個 412，用戶端只要處理一種情況。
+   */
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ResponseEntity<ApiErrorResponse> handleOptimisticLock(OptimisticLockingFailureException ex) {
+    return respond(ApiErrorCode.PRECONDITION_FAILED, null, null, null);
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)

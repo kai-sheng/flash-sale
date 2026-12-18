@@ -5,9 +5,11 @@ import io.github.kaisheng.flashsale.common.error.BusinessException;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
+import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.entity.Activity;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import io.github.kaisheng.flashsale.service.ActivityService;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -51,9 +53,7 @@ public class ActivityServiceImpl implements ActivityService {
   @Override
   @Transactional
   public Versioned<ActivityResponse> createActivity(ActivityCreateRequest request) {
-    if (!request.endsAt().isAfter(request.startsAt())) {
-      throw new BusinessException(ApiErrorCode.VALIDATION_FAILED, "結束時間必須晚於開始時間", "endsAt");
-    }
+    requireEndAfterStart(request.startsAt(), request.endsAt());
     // 第一道防線：先查一次，絕大多數的重複在這裡就擋下，訊息也比較明確
     if (activityRepository.existsByCode(request.code())) {
       throw new BusinessException(ApiErrorCode.ACTIVITY_CODE_DUPLICATED, null, "code");
@@ -76,6 +76,40 @@ public class ActivityServiceImpl implements ActivityService {
         throw new BusinessException(ApiErrorCode.ACTIVITY_CODE_DUPLICATED, null, "code", ex);
       }
       throw ex;
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public Versioned<ActivityResponse> updateActivity(
+      long id, long expectedVersion, ActivityUpdateRequest request) {
+    requireEndAfterStart(request.startsAt(), request.endsAt());
+    var activity =
+        activityRepository
+            .findById(id)
+            .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
+    // 第一道防線：用戶端看到的版本已經不是最新的，代表在他編輯期間有人改過，不可覆蓋
+    if (activity.getVersion() != expectedVersion) {
+      throw new BusinessException(ApiErrorCode.PRECONDITION_FAILED);
+    }
+    activity.update(
+        request.name(),
+        request.organizerEmail(),
+        request.startsAt(),
+        request.endsAt(),
+        request.totalQuota());
+    // 第二道防線：saveAndFlush 立刻執行 UPDATE ... WHERE version = ?；比對之後才被別人改掉的話，
+    // 會丟出樂觀鎖例外，交易回滾，由 GlobalExceptionHandler 轉成 412。
+    // 立刻寫入也才拿得到加 1 後的版本號，放進回應的 ETag。
+    var saved = activityRepository.saveAndFlush(activity);
+    return new Versioned<>(ActivityResponse.from(saved), saved.getVersion());
+  }
+
+  /** 結束時間必須晚於開始時間，否則丟出 validation_failed，target 是 endsAt。 */
+  private static void requireEndAfterStart(Instant startsAt, Instant endsAt) {
+    if (!endsAt.isAfter(startsAt)) {
+      throw new BusinessException(ApiErrorCode.VALIDATION_FAILED, "結束時間必須晚於開始時間", "endsAt");
     }
   }
 

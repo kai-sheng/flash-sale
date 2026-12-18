@@ -22,10 +22,17 @@
 | `X-Error-Code` | 失敗時 | 等於 body 的 `error.code` |
 | `Content-Type: application/json` | 有 body 時 | |
 | `Location` | 201 | 新資源的網址 |
+| `ETag` | 查詢、新增、修改單筆資源成功時 | 資源目前的版本號，含雙引號，例如 `"3"` |
 | `Operation-Location` | 202 | 查詢處理狀態的網址 |
 | `Retry-After` | 202 輪詢中、429、503 | 建議幾秒後再試 |
 
 `X-Correlation-Id` 的合法格式：長度 1–64，只含英數字與 `-`、`_`、`.`。不合法時直接重新產生，不回錯誤。
+
+## 請求標頭
+
+| 標頭 | 何時需要 | 值 |
+| --- | --- | --- |
+| `If-Match` | 修改、刪除單筆資源時必填 | 上次取得的 `ETag`，原樣送回。沒帶回 400，格式不正確或版本不符回 412 |
 
 ## 成功
 
@@ -75,6 +82,7 @@
 | `activity_not_open` | 409 | 活動尚未開始或已結束 |
 | `sold_out` | 409 | 名額已滿 |
 | `order_state_invalid` | 409 | 訂單狀態不允許此操作 |
+| `precondition_failed` | 412 | `If-Match` 格式不正確，或版本號跟資料庫目前的不同（資料已被其他人修改）。用戶端應重新取得最新資料 |
 | `unsupported_media_type` | 415 | 請求的 `Content-Type` 不支援 |
 | `internal_error` | 500 | 未預期的錯誤 |
 

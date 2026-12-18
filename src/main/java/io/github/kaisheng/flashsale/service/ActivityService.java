@@ -3,6 +3,7 @@ package io.github.kaisheng.flashsale.service;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
+import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import org.springframework.data.domain.Slice;
 
 /** 活動的業務邏輯。Controller 只依賴這個介面，不直接依賴實作。 */
@@ -36,4 +37,18 @@ public interface ActivityService {
    *     validation_failed}；代碼已存在時為 {@code activity_code_duplicated}
    */
   Versioned<ActivityResponse> createActivity(ActivityCreateRequest request);
+
+  /**
+   * 修改活動，整組取代可修改的欄位。
+   *
+   * @param id 活動 id
+   * @param expectedVersion 用戶端手上的版本號，來自 {@code If-Match}
+   * @param request 已通過欄位驗證的請求
+   * @return 修改後的資料與新版本號
+   * @throws io.github.kaisheng.flashsale.common.error.BusinessException 活動不存在為 {@code
+   *     activity_not_found}；版本不符為 {@code precondition_failed}；結束時間沒有晚於開始時間為 {@code
+   *     validation_failed}
+   */
+  Versioned<ActivityResponse> updateActivity(
+      long id, long expectedVersion, ActivityUpdateRequest request);
 }

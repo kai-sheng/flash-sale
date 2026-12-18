@@ -1,8 +1,10 @@
 package io.github.kaisheng.flashsale.controller;
 
+import io.github.kaisheng.flashsale.common.web.ETags;
 import io.github.kaisheng.flashsale.common.web.PageResponse;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
+import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.service.ActivityService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -12,7 +14,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -78,6 +82,20 @@ public class ActivityController {
     return ResponseEntity.created(location)
         .eTag(Long.toString(result.version()))
         .body(result.body());
+  }
+
+  /**
+   * 修改活動：{@code PUT /api/activities/{id}}，必須帶 {@code If-Match}。
+   *
+   * <p>{@code If-Match} 是用戶端上次 GET 拿到的 {@code ETag}。沒帶回 400；格式不對或版本不符回 412，用戶端應重新 GET 最新資料再修改。
+   */
+  @PutMapping("/{id}")
+  public ResponseEntity<ActivityResponse> updateActivity(
+      @PathVariable long id,
+      @RequestHeader("If-Match") String ifMatch,
+      @Valid @RequestBody ActivityUpdateRequest request) {
+    var result = activityService.updateActivity(id, ETags.parseIfMatch(ifMatch), request);
+    return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.body());
   }
 
   /**
