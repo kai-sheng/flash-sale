@@ -6,12 +6,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.github.kaisheng.flashsale.common.idempotency.IdempotencyStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ApiResponseTestController.class)
@@ -21,6 +23,9 @@ class CorrelationIdFilterTest {
   private static final String ALLOWED_FORMAT = "[A-Za-z0-9._-]{1,64}";
 
   @Autowired private MockMvc mockMvc;
+
+  // 冪等 Filter 屬於 Web 層，會一起載入；這裡不測冪等，用 Mockito 假造存放，預設一律「搶占成功」
+  @MockitoBean private IdempotencyStore idempotencyStore;
 
   @Test
   void reusesValidIncomingId() throws Exception {

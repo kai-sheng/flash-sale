@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
+import io.github.kaisheng.flashsale.common.idempotency.IdempotencyStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ApiResponseTestController.class)
@@ -26,6 +28,9 @@ import org.springframework.test.web.servlet.MockMvc;
 class GlobalExceptionHandlerTest {
 
   @Autowired private MockMvc mockMvc;
+
+  // 冪等 Filter 屬於 Web 層，會一起載入；這裡不測冪等，用 Mockito 假造存放，預設一律「搶占成功」
+  @MockitoBean private IdempotencyStore idempotencyStore;
 
   @Test
   void omitsNullFieldsInSuccessResponse() throws Exception {

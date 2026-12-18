@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.idempotency.IdempotencyStore;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
@@ -45,6 +46,9 @@ class ActivityControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private ActivityService activityService;
+
+  // 冪等 Filter 屬於 Web 層，會一起載入；這裡不測冪等，用 Mockito 假造存放，預設一律「搶占成功」
+  @MockitoBean private IdempotencyStore idempotencyStore;
 
   private static final String VALID_UPDATE_BODY =
       """
@@ -195,6 +199,7 @@ class ActivityControllerTest {
     mockMvc
         .perform(
             post("/api/activities")
+                .header("Idempotency-Key", "test-key")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_CREATE_BODY))
         .andExpect(status().isCreated())
@@ -208,7 +213,11 @@ class ActivityControllerTest {
   @Test
   void createActivityWithEmptyBodyReportsEveryRequiredField() throws Exception {
     mockMvc
-        .perform(post("/api/activities").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .perform(
+            post("/api/activities")
+                .header("Idempotency-Key", "test-key")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.code").value("validation_failed"))
         .andExpect(jsonPath("$.error.details.length()").value(6))
@@ -238,7 +247,11 @@ class ActivityControllerTest {
             .formatted("名".repeat(101));
 
     mockMvc
-        .perform(post("/api/activities").contentType(MediaType.APPLICATION_JSON).content(body))
+        .perform(
+            post("/api/activities")
+                .header("Idempotency-Key", "test-key")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.details.length()").value(4))
         .andExpect(jsonPath("$.error.details[?(@.target == 'code')].code").value("invalid_format"))
@@ -259,6 +272,7 @@ class ActivityControllerTest {
     mockMvc
         .perform(
             post("/api/activities")
+                .header("Idempotency-Key", "test-key")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_CREATE_BODY))
         .andExpect(status().isConflict())
