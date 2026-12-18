@@ -50,6 +50,20 @@ class ApiErrorCodeTest {
   }
 
   @Test
+  void mediaTypeErrorsMapToMatchingHttpStatus() {
+    assertThat(ApiErrorCode.fromCode("unsupported_media_type"))
+        .hasValueSatisfying(
+            c -> assertThat(c.httpStatus()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE));
+    assertThat(ApiErrorCode.fromCode("not_acceptable"))
+        .hasValueSatisfying(c -> assertThat(c.httpStatus()).isEqualTo(HttpStatus.NOT_ACCEPTABLE));
+  }
+
+  @Test
+  void invalidRequestExists() {
+    assertThat(ApiErrorCode.fromCode("invalid_request")).isPresent();
+  }
+
+  @Test
   void fromCodeReturnsEmptyWhenCodeIsUnknown() {
     assertThat(ApiErrorCode.fromCode("no_such_code")).isEmpty();
   }

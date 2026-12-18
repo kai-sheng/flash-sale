@@ -1,5 +1,6 @@
 package io.github.kaisheng.flashsale.common.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -11,12 +12,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ApiResponseTestController.class)
+@ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {
 
   @Autowired private MockMvc mockMvc;
@@ -57,19 +62,38 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void invalidBodyReturnsOneDetailPerField() throws Exception {
+  void invalidBodyReturnsOneDetailPerFieldWithItsOwnCode() throws Exception {
     mockMvc
         .perform(
             post("/test/body")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\" \",\"quantity\":0}"))
+                .content(
+                    """
+                    {"name":" ","quantity":0,"email":"not-an-email","since":"2999-01-01"}
+                    """))
         .andExpect(status().isBadRequest())
         .andExpect(header().string("X-Error-Code", "validation_failed"))
         .andExpect(jsonPath("$.error.code").value("validation_failed"))
-        .andExpect(jsonPath("$.error.details.length()").value(2))
+        .andExpect(jsonPath("$.error.details.length()").value(4))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'name')].code").value("required"))
         .andExpect(
-            jsonPath("$.error.details[?(@.target == 'name')].code").value("validation_failed"))
-        .andExpect(jsonPath("$.error.details[?(@.target == 'quantity')]").exists());
+            jsonPath("$.error.details[?(@.target == 'quantity')].code").value("out_of_range"))
+        .andExpect(
+            jsonPath("$.error.details[?(@.target == 'email')].code").value("invalid_format"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'since')].code").value("invalid_value"));
+  }
+
+  @Test
+  void validationMessageIsTraditionalChineseRegardlessOfAcceptLanguage() throws Exception {
+    mockMvc
+        .perform(
+            post("/test/body")
+                .header("Accept-Language", "en")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\" \",\"quantity\":1}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.details[0].target").value("name"))
+        .andExpect(jsonPath("$.error.details[0].message").value("不得空白"));
   }
 
   @Test
@@ -79,25 +103,62 @@ class GlobalExceptionHandlerTest {
         .andExpect(status().isBadRequest())
         .andExpect(header().string("X-Error-Code", "validation_failed"))
         .andExpect(jsonPath("$.error.details.length()").value(1))
+        .andExpect(jsonPath("$.error.details[0].code").value("out_of_range"))
         .andExpect(jsonPath("$.error.details[0].target").value("size"));
   }
 
   @Test
-  void paramWithWrongTypeReturnsValidationFailed() throws Exception {
+  void paramWithWrongTypeReturnsInvalidFormat() throws Exception {
     mockMvc
         .perform(get("/test/param").param("size", "abc"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.code").value("validation_failed"))
+        .andExpect(jsonPath("$.error.details[0].code").value("invalid_format"))
         .andExpect(jsonPath("$.error.details[0].target").value("size"));
   }
 
   @Test
-  void missingParamReturnsValidationFailed() throws Exception {
+  void missingParamReturnsRequired() throws Exception {
     mockMvc
         .perform(get("/test/param"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.code").value("validation_failed"))
+        .andExpect(jsonPath("$.error.details[0].code").value("required"))
         .andExpect(jsonPath("$.error.details[0].target").value("size"));
+  }
+
+  @Test
+  void unsupportedContentTypeReturns415WithoutErrorLog(CapturedOutput output) throws Exception {
+    mockMvc
+        .perform(post("/test/body").contentType(MediaType.TEXT_PLAIN).content("name"))
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(header().string("X-Error-Code", "unsupported_media_type"))
+        .andExpect(jsonPath("$.error.code").value("unsupported_media_type"));
+
+    assertThat(output.getAll()).doesNotContain("ERROR");
+  }
+
+  @Test
+  void notAcceptableReturns406WithoutErrorLog(CapturedOutput output) throws Exception {
+    mockMvc
+        .perform(get("/test/sample").accept(MediaType.APPLICATION_XML))
+        .andExpect(status().isNotAcceptable())
+        .andExpect(header().string("X-Error-Code", "not_acceptable"))
+        .andExpect(jsonPath("$.error.code").value("not_acceptable"));
+
+    assertThat(output.getAll()).doesNotContain("ERROR");
+  }
+
+  @Test
+  void otherFrameworkClientErrorKeepsItsStatusWithInvalidRequest(CapturedOutput output)
+      throws Exception {
+    mockMvc
+        .perform(get("/test/gone"))
+        .andExpect(status().isGone())
+        .andExpect(header().string("X-Error-Code", "invalid_request"))
+        .andExpect(jsonPath("$.error.code").value("invalid_request"));
+
+    assertThat(output.getAll()).doesNotContain("ERROR");
   }
 
   @Test
@@ -128,7 +189,8 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void unexpectedExceptionReturnsFixedInternalErrorWithoutLeakingDetails() throws Exception {
+  void unexpectedExceptionReturnsFixedInternalErrorWithoutLeakingDetails(CapturedOutput output)
+      throws Exception {
     mockMvc
         .perform(get("/test/unexpected"))
         .andExpect(status().isInternalServerError())
@@ -137,5 +199,8 @@ class GlobalExceptionHandlerTest {
             content()
                 .json("{\"error\":{\"code\":\"internal_error\",\"message\":\"內部伺服器錯誤\"}}", true))
         .andExpect(content().string(not(containsString("secret-detail"))));
+
+    // 對照組：證明 log 擷取有效，上面幾個「不產生 ERROR log」的斷言不是空轉
+    assertThat(output.getAll()).contains("ERROR").contains("Unhandled exception");
   }
 }
