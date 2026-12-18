@@ -1,0 +1,112 @@
+package io.github.kaisheng.flashsale.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.kaisheng.flashsale.entity.Activity;
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+
+/**
+ * 連真的 SQL Server 測試：資料表結構、型別對應、唯一索引與版本號是否如預期。
+ *
+ * <p>{@code @DataJpaTest} 只載入 JPA 相關元件，每個測試結束自動 Rollback，不會留下資料。 預設會換成記憶體資料庫，所以用 {@code replace =
+ * NONE} 指定沿用設定檔的 SQL Server。
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class ActivityRepositoryTest {
+
+  private static final Instant STARTS_AT = Instant.parse("2026-12-24T02:00:00Z");
+  private static final Instant ENDS_AT = Instant.parse("2026-12-24T04:00:00Z");
+
+  @Autowired private ActivityRepository repository;
+
+  @Autowired private EntityManager entityManager;
+
+  /** 新增後由資料庫產生 id，版本號從 0 開始。 */
+  @Test
+  void savingNewActivityAssignsIdAndVersionZero() {
+    var saved = repository.saveAndFlush(newActivity("XMAS-2026"));
+
+    assertThat(saved.getId()).isNotNull();
+    assertThat(saved.getVersion()).isZero();
+  }
+
+  /** 中文名稱與 UTC 時間寫入再讀出後完全相同，證明欄位型別（NVARCHAR、DATETIMEOFFSET）正確。 */
+  @Test
+  void chineseNameAndUtcTimesSurviveRoundTrip() {
+    var id = repository.saveAndFlush(newActivity("XMAS-2026")).getId();
+    // 清掉 JPA 的快取，下一次 findById 才會真的去資料庫讀，而不是拿記憶體裡同一個物件
+    entityManager.clear();
+
+    var loaded = repository.findById(id).orElseThrow();
+
+    assertThat(loaded.getName()).isEqualTo("聖誕節限量搶購");
+    assertThat(loaded.getStartsAt()).isEqualTo(STARTS_AT);
+    assertThat(loaded.getEndsAt()).isEqualTo(ENDS_AT);
+  }
+
+  /** 依代碼查詢是否存在：存過的回 true，沒存過的回 false。 */
+  @Test
+  void existsByCodeReflectsSavedCodes() {
+    repository.saveAndFlush(newActivity("XMAS-2026"));
+
+    assertThat(repository.existsByCode("XMAS-2026")).isTrue();
+    assertThat(repository.existsByCode("NONE-0000")).isFalse();
+  }
+
+  /** 代碼重複時，資料庫的唯一索引會擋下第二筆。 */
+  @Test
+  void duplicateCodeIsRejectedByUniqueIndex() {
+    repository.saveAndFlush(newActivity("XMAS-2026"));
+
+    assertThatThrownBy(() -> repository.saveAndFlush(newActivity("XMAS-2026")))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  /** 每次更新，版本號加 1。 */
+  @Test
+  void updateIncrementsVersion() {
+    var activity = repository.saveAndFlush(newActivity("XMAS-2026"));
+
+    activity.update("聖誕節加碼", "event@example.com", STARTS_AT, ENDS_AT, 200);
+    repository.saveAndFlush(activity);
+
+    assertThat(activity.getVersion()).isEqualTo(1L);
+  }
+
+  /** 拿舊版本的資料存檔會失敗：模擬兩個人同時編輯，後存的人被擋下。 */
+  @Test
+  void updatingStaleCopyFailsWithOptimisticLock() {
+    var id = repository.saveAndFlush(newActivity("XMAS-2026")).getId();
+    entityManager.clear();
+
+    // 兩個人都讀到版本 0
+    var first = repository.findById(id).orElseThrow();
+    entityManager.clear();
+    var second = repository.findById(id).orElseThrow();
+    entityManager.clear();
+
+    // 第一個人先存，版本變成 1
+    first.update("第一個人改的", "event@example.com", STARTS_AT, ENDS_AT, 200);
+    repository.saveAndFlush(first);
+    entityManager.clear();
+
+    // 第二個人手上還是版本 0，存檔時 WHERE version = 0 找不到資料列
+    second.update("第二個人改的", "event@example.com", STARTS_AT, ENDS_AT, 300);
+    assertThatThrownBy(() -> repository.saveAndFlush(second))
+        .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+  }
+
+  /** 建立一筆欄位齊全的測試活動，只有代碼由呼叫端指定。 */
+  private static Activity newActivity(String code) {
+    return new Activity(code, "聖誕節限量搶購", "event@example.com", STARTS_AT, ENDS_AT, 100);
+  }
+}
