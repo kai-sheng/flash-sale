@@ -2,9 +2,11 @@ package io.github.kaisheng.flashsale.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -342,6 +344,52 @@ class ActivityControllerTest {
                 .content("{}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.details.length()").value(5));
+  }
+
+  /** 刪除成功：回 204，沒有 body，If-Match 的版本號交給 Service。 */
+  @Test
+  void deleteActivityReturnsNoContent() throws Exception {
+    mockMvc
+        .perform(delete("/api/activities/1").header("If-Match", "\"3\""))
+        .andExpect(status().isNoContent())
+        .andExpect(content().string(""));
+
+    verify(activityService).deleteActivity(1L, 3L);
+  }
+
+  /** 刪除一樣必須帶 If-Match，沒帶回 400 required。 */
+  @Test
+  void deleteActivityWithoutIfMatchReturnsRequired() throws Exception {
+    mockMvc
+        .perform(delete("/api/activities/1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.details[0].target").value("If-Match"));
+  }
+
+  /** 刪除時版本不符，回 412。 */
+  @Test
+  void deleteActivityWithStaleVersionReturnsPreconditionFailed() throws Exception {
+    doThrow(new BusinessException(ApiErrorCode.PRECONDITION_FAILED))
+        .when(activityService)
+        .deleteActivity(1L, 2L);
+
+    mockMvc
+        .perform(delete("/api/activities/1").header("If-Match", "\"2\""))
+        .andExpect(status().isPreconditionFailed())
+        .andExpect(header().string("X-Error-Code", "precondition_failed"));
+  }
+
+  /** 刪除不存在的活動，回 404；同一筆刪第二次也是這個結果。 */
+  @Test
+  void deleteActivityReturnsNotFound() throws Exception {
+    doThrow(new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND))
+        .when(activityService)
+        .deleteActivity(99L, 0L);
+
+    mockMvc
+        .perform(delete("/api/activities/99").header("If-Match", "\"0\""))
+        .andExpect(status().isNotFound())
+        .andExpect(header().string("X-Error-Code", "activity_not_found"));
   }
 
   /** 建立一筆固定內容的回應資料。 */

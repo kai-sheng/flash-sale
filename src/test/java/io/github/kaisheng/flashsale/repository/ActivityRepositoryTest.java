@@ -112,6 +112,27 @@ class ActivityRepositoryTest {
         .isInstanceOf(ObjectOptimisticLockingFailureException.class);
   }
 
+  /** 刪除也會比對版本號：拿舊版本的資料刪除，DELETE ... WHERE version = ? 找不到資料列而失敗。 */
+  @Test
+  void deletingStaleCopyFailsWithOptimisticLock() {
+    var id = repository.saveAndFlush(newActivity("XMAS-2026")).getId();
+    entityManager.clear();
+
+    var stale = repository.findById(id).orElseThrow();
+    entityManager.clear();
+    var latest = repository.findById(id).orElseThrow();
+    latest.update("別人先改了", "event@example.com", STARTS_AT, ENDS_AT, 200);
+    repository.saveAndFlush(latest);
+    entityManager.clear();
+
+    assertThatThrownBy(
+            () -> {
+              repository.delete(stale);
+              repository.flush();
+            })
+        .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+  }
+
   /** 分頁查詢只取一頁的筆數，並用多查一筆的方式得知還有沒有下一頁，不執行 COUNT。 */
   @Test
   void findAllByReturnsOneSliceAndTellsWhetherMoreExist() {

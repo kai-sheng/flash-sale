@@ -198,6 +198,41 @@ class ActivityServiceImplTest {
     verify(repository, never()).findById(any());
   }
 
+  /** 刪除成功：刪除後立刻 flush，讓版本衝突在這個方法裡就發生。 */
+  @Test
+  void deleteActivityDeletesAndFlushes() {
+    var stored = storedActivity(1L, 3L);
+    when(repository.findById(1L)).thenReturn(Optional.of(stored));
+
+    service.deleteActivity(1L, 3L);
+
+    verify(repository).delete(stored);
+    verify(repository).flush();
+  }
+
+  /** 版本不符時不刪除，回 precondition_failed。 */
+  @Test
+  void deleteActivityRejectsStaleVersion() {
+    when(repository.findById(1L)).thenReturn(Optional.of(storedActivity(1L, 3L)));
+
+    assertThatThrownBy(() -> service.deleteActivity(1L, 2L))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.PRECONDITION_FAILED));
+    verify(repository, never()).delete(any());
+  }
+
+  /** 要刪除的活動不存在時，回 activity_not_found。 */
+  @Test
+  void deleteActivityThrowsWhenNotFound() {
+    when(repository.findById(99L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.deleteActivity(99L, 0L))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
+  }
+
   /** 建立一筆修改請求，只有時間由呼叫端指定。 */
   private static ActivityUpdateRequest updateRequest(Instant startsAt, Instant endsAt) {
     return new ActivityUpdateRequest("聖誕節加碼", "event@example.com", startsAt, endsAt, 200);
