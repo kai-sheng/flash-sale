@@ -1,13 +1,18 @@
 package io.github.kaisheng.flashsale.controller;
 
+import io.github.kaisheng.flashsale.common.web.PageResponse;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.service.ActivityService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
  * 活動的 HTTP API。
@@ -32,5 +37,34 @@ public class ActivityController {
     var result = activityService.getActivity(id);
     // eTag() 會自動補上雙引號，"3" 是 HTTP 規範的 ETag 格式
     return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.body());
+  }
+
+  /**
+   * 分頁查詢活動：{@code GET /api/activities?page=0&size=20}。
+   *
+   * <p>參數上的 {@code @Min}、{@code @Max} 不需要 {@code @Valid}，Spring 會自動檢查；超出範圍回 400 {@code
+   * out_of_range}。
+   *
+   * @param page 第幾頁，從 0 開始，預設 0
+   * @param size 每頁筆數，1 到 100，預設 20
+   */
+  @GetMapping
+  public PageResponse<ActivityResponse> listActivities(
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+    var slice = activityService.listActivities(page, size);
+    return new PageResponse<>(slice.getContent(), slice.hasNext() ? nextLink(page, size) : null);
+  }
+
+  /**
+   * 以目前的請求網址為基礎，換成下一頁。
+   *
+   * <p>page 與 size 都明確寫進網址：用戶端沒帶 size 時，下一頁也不會依賴伺服器的預設值；其他查詢參數保持不變。
+   */
+  private static String nextLink(int page, int size) {
+    return ServletUriComponentsBuilder.fromCurrentRequest()
+        .replaceQueryParam("page", page + 1)
+        .replaceQueryParam("size", size)
+        .toUriString();
   }
 }

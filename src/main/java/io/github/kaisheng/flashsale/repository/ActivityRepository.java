@@ -1,6 +1,8 @@
 package io.github.kaisheng.flashsale.repository;
 
 import io.github.kaisheng.flashsale.entity.Activity;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -18,4 +20,12 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
    * ?}。
    */
   boolean existsByCode(String code);
+
+  /**
+   * 分頁查詢全部活動，只取一頁。
+   *
+   * <p>回傳 {@link Slice} 而不是 {@code Page}：{@code Page} 每次都要多執行一次 {@code COUNT(*)} 算總筆數，資料多時很慢；
+   * {@code Slice} 只多查一筆，用來判斷有沒有下一頁。
+   */
+  Slice<Activity> findAllBy(Pageable pageable);
 }

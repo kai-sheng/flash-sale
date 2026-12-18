@@ -9,7 +9,7 @@
 | 失敗回應格式 | 已實作 |
 | `X-Correlation-Id` 標頭 | 已實作 |
 | `X-Error-Code` 標頭 | 已實作 |
-| 列表格式（`value`、`nextLink`） | 等第一個列表 API 出現時實作 |
+| 列表格式（`value`、`nextLink`） | 已實作 |
 | 202 非同步回應、`Operation-Location` | 等非同步下單（第 3 段）時實作 |
 | `Location` 標頭 | 等第一個建立資源的 API 出現時實作 |
 | `Retry-After` 標頭 | 等 202 輪詢、限流（429）、服務不可用（503）出現時實作 |
