@@ -2,6 +2,8 @@ package io.github.kaisheng.flashsale.service.impl;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
+import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
@@ -128,10 +130,16 @@ public class ActivityServiceImpl implements ActivityService {
         .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
   }
 
-  /** 結束時間必須晚於開始時間，否則丟出 validation_failed，target 是 endsAt。 */
+  /**
+   * 結束時間必須晚於開始時間。
+   *
+   * <p>這是驗證錯誤，不是業務錯誤：丟 {@link InvalidParameterException}，回應才會跟欄位驗證一樣放在 {@code details}（明細代碼 {@code
+   * invalid_value}、target 是 {@code endsAt}）。
+   */
   private static void requireEndAfterStart(Instant startsAt, Instant endsAt) {
     if (!endsAt.isAfter(startsAt)) {
-      throw new BusinessException(ApiErrorCode.VALIDATION_FAILED, "結束時間必須晚於開始時間", "endsAt");
+      throw new InvalidParameterException(
+          ValidationDetailCode.INVALID_VALUE, "endsAt", "結束時間必須晚於開始時間");
     }
   }
 

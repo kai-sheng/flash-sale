@@ -21,7 +21,8 @@ import java.time.Instant;
  * @param totalQuota 總名額，大於 0。用 {@code Integer} 而非 {@code int}：沒傳時才會是 null 而回 required，不會被當成 0
  */
 public record ActivityCreateRequest(
-    @NotBlank @Pattern(regexp = "^[A-Z0-9-]{3,32}$") String code,
+    @NotBlank @Pattern(regexp = "^[A-Z0-9-]{3,32}$", message = "只能包含大寫英文字母、數字與 -，長度 3 到 32")
+        String code,
     @NotBlank @Size(max = 100) String name,
     @NotBlank @Email @Size(max = 254) String organizerEmail,
     @NotNull Instant startsAt,

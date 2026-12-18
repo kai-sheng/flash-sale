@@ -34,8 +34,10 @@ public interface ActivityService {
    *
    * @param request 已通過欄位驗證的請求
    * @return 新活動的資料與版本號（0）
-   * @throws io.github.kaisheng.flashsale.common.error.BusinessException 結束時間沒有晚於開始時間時為 {@code
-   *     validation_failed}；代碼已存在時為 {@code activity_code_duplicated}
+   * @throws io.github.kaisheng.flashsale.common.error.InvalidParameterException 結束時間沒有晚於開始時間（{@code
+   *     invalid_value}，target 是 {@code endsAt}）
+   * @throws io.github.kaisheng.flashsale.common.error.BusinessException 代碼已存在時為 {@code
+   *     activity_code_duplicated}
    */
   Versioned<ActivityResponse> createActivity(ActivityCreateRequest request);
 
@@ -47,8 +49,9 @@ public interface ActivityService {
    * @param request 已通過欄位驗證的請求
    * @return 修改後的資料與新版本號
    * @throws io.github.kaisheng.flashsale.common.error.BusinessException 活動不存在為 {@code
-   *     activity_not_found}；版本不符為 {@code precondition_failed}；結束時間沒有晚於開始時間為 {@code
-   *     validation_failed}
+   *     activity_not_found}；版本不符為 {@code precondition_failed}
+   * @throws io.github.kaisheng.flashsale.common.error.InvalidParameterException 結束時間沒有晚於開始時間（{@code
+   *     invalid_value}，target 是 {@code endsAt}）
    */
   Versioned<ActivityResponse> updateActivity(
       UUID id, long expectedVersion, ActivityUpdateRequest request);
