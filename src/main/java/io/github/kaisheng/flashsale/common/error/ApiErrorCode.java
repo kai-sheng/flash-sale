@@ -23,6 +23,7 @@ public enum ApiErrorCode {
   UNSUPPORTED_MEDIA_TYPE(
       "unsupported_media_type", HttpStatus.UNSUPPORTED_MEDIA_TYPE, "不支援此 Content-Type"),
   ACTIVITY_NOT_FOUND("activity_not_found", HttpStatus.NOT_FOUND, "活動不存在"),
+  ACTIVITY_CODE_DUPLICATED("activity_code_duplicated", HttpStatus.CONFLICT, "活動代碼已存在"),
   ACTIVITY_NOT_OPEN("activity_not_open", HttpStatus.CONFLICT, "活動尚未開始或已結束"),
   SOLD_OUT("sold_out", HttpStatus.CONFLICT, "名額已滿"),
   ORDER_NOT_FOUND("order_not_found", HttpStatus.NOT_FOUND, "訂單不存在"),

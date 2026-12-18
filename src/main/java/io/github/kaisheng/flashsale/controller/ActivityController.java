@@ -1,14 +1,18 @@
 package io.github.kaisheng.flashsale.controller;
 
 import io.github.kaisheng.flashsale.common.web.PageResponse;
+import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.service.ActivityService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -54,6 +58,26 @@ public class ActivityController {
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     var slice = activityService.listActivities(page, size);
     return new PageResponse<>(slice.getContent(), slice.hasNext() ? nextLink(page, size) : null);
+  }
+
+  /**
+   * 新增活動：{@code POST /api/activities}。
+   *
+   * <p>{@code @Valid} 讓 body 上的驗證註解生效，不合法時直接回 400，不會進到 Service。成功回 201，{@code Location}
+   * 是新資源的網址，版本號放在 {@code ETag}。
+   */
+  @PostMapping
+  public ResponseEntity<ActivityResponse> createActivity(
+      @Valid @RequestBody ActivityCreateRequest request) {
+    var result = activityService.createActivity(request);
+    var location =
+        ServletUriComponentsBuilder.fromCurrentRequest()
+            .path("/{id}")
+            .buildAndExpand(result.body().id())
+            .toUri();
+    return ResponseEntity.created(location)
+        .eTag(Long.toString(result.version()))
+        .body(result.body());
   }
 
   /**

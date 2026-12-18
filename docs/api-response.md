@@ -11,7 +11,7 @@
 | `X-Error-Code` 標頭 | 已實作 |
 | 列表格式（`value`、`nextLink`） | 已實作 |
 | 202 非同步回應、`Operation-Location` | 等非同步下單（第 3 段）時實作 |
-| `Location` 標頭 | 等第一個建立資源的 API 出現時實作 |
+| `Location` 標頭 | 已實作 |
 | `Retry-After` 標頭 | 等 202 輪詢、限流（429）、服務不可用（503）出現時實作 |
 
 ## 回應標頭
@@ -71,6 +71,7 @@
 | `order_not_found` | 404 | 訂單不存在 |
 | `method_not_allowed` | 405 | 路徑存在，但不支援這個 HTTP 方法 |
 | `not_acceptable` | 406 | `Accept` 指定的格式無法產生。錯誤回應本身仍以 JSON 輸出 |
+| `activity_code_duplicated` | 409 | 新增活動時，活動代碼已存在 |
 | `activity_not_open` | 409 | 活動尚未開始或已結束 |
 | `sold_out` | 409 | 名額已滿 |
 | `order_state_invalid` | 409 | 訂單狀態不允許此操作 |

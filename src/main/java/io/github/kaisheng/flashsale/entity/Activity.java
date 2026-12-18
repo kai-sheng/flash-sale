@@ -21,6 +21,9 @@ import java.time.Instant;
 @Table(name = "activity")
 public class Activity {
 
+  /** 代碼唯一索引的名稱，與 Flyway 建表 SQL 一致；Service 用它從資料庫錯誤中辨認「代碼重複」。 */
+  public static final String CODE_UNIQUE_CONSTRAINT = "uq_activity_code";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
