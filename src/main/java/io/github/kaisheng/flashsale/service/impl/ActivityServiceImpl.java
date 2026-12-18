@@ -6,6 +6,7 @@ import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import io.github.kaisheng.flashsale.service.ActivityService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,14 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Entity 只在這一層使用，離開前一律轉成 DTO，Controller 不會拿到 Entity。
  */
 @Service
+@RequiredArgsConstructor
 public class ActivityServiceImpl implements ActivityService {
 
   private final ActivityRepository activityRepository;
-
-  /** 建構子注入 Repository。 */
-  public ActivityServiceImpl(ActivityRepository activityRepository) {
-    this.activityRepository = activityRepository;
-  }
 
   /** {@inheritDoc} */
   @Override

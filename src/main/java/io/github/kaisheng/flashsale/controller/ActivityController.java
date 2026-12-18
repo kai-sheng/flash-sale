@@ -2,6 +2,7 @@ package io.github.kaisheng.flashsale.controller;
 
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.service.ActivityService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,14 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/activities")
+@RequiredArgsConstructor
 public class ActivityController {
 
   private final ActivityService activityService;
-
-  /** 建構子注入 Service。 */
-  public ActivityController(ActivityService activityService) {
-    this.activityService = activityService;
-  }
 
   /**
    * 查詢單一活動：{@code GET /api/activities/{id}}。

@@ -55,6 +55,13 @@
       <scope>runtime</scope>
     </dependency>
 
+    <!-- 編譯時自動產生建構子等樣板程式碼，執行時不需要 -->
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
@@ -76,9 +83,32 @@
 
   <build>
     <plugins>
+      <!-- Java 23 起編譯器預設不執行 annotation processor，要明確指定 Lombok -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <!-- Lombok 只在編譯時用，不打包進執行檔 -->
+          <excludes>
+            <exclude>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+            </exclude>
+          </excludes>
+        </configuration>
       </plugin>
 
       <!-- 格式化：本機用 ./mvnw spotless:apply 自動排版；verify 階段檢查，排版不符就讓建置失敗 -->
