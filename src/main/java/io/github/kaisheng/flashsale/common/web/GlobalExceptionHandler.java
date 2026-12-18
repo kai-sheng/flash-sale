@@ -2,6 +2,7 @@ package io.github.kaisheng.flashsale.common.web;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
 import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
 import java.util.List;
 import org.slf4j.Logger;
@@ -84,6 +85,12 @@ public class GlobalExceptionHandler {
   ResponseEntity<ApiErrorResponse> handleMissingParameter(
       MissingServletRequestParameterException ex) {
     return invalidParameter(ValidationDetailCode.REQUIRED, ex.getParameterName(), "缺少必要參數");
+  }
+
+  /** Filter 等參數綁定管不到的地方丟出的單一參數錯誤，格式與參數綁定失敗相同。 */
+  @ExceptionHandler(InvalidParameterException.class)
+  ResponseEntity<ApiErrorResponse> handleInvalidParameter(InvalidParameterException ex) {
+    return invalidParameter(ex.detailCode(), ex.target(), ex.getMessage());
   }
 
   @ExceptionHandler(MissingRequestHeaderException.class)

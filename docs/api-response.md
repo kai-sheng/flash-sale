@@ -73,7 +73,7 @@
 
 | code | HTTP 狀態 | 何時發生 |
 | --- | --- | --- |
-| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭、`Idempotency-Key` 缺少或格式不正確（此時 `target` 為 `Idempotency-Key`，不帶 `details`） |
+| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭、`Idempotency-Key` 缺少或格式不正確 |
 | `invalid_request` | 框架給的 4xx（不固定） | 框架判定為用戶端錯誤，但不屬於這張表的其他任何一種。狀態碼沿用框架的判斷，例如 410、413 |
 | `not_found` | 404 | 路徑不存在 |
 | `activity_not_found` | 404 | 活動不存在 |

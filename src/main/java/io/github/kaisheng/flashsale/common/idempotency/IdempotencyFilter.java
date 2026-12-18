@@ -2,6 +2,8 @@ package io.github.kaisheng.flashsale.common.idempotency;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
+import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -89,7 +91,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         replay(requireReplayable(existing.get(), requestHash), response);
         return;
       }
-    } catch (BusinessException ex) {
+    } catch (BusinessException | InvalidParameterException ex) {
       exceptionResolver.resolveException(request, response, null, ex);
       return;
     }
@@ -181,10 +183,10 @@ public class IdempotencyFilter extends OncePerRequestFilter {
   /** 檢查冪等鍵：必填，長度 1 到 64，只允許英數字與 {@code .}、{@code _}、{@code -}。 */
   private static String requireValidKey(String key) {
     if (key == null || key.isBlank()) {
-      throw new BusinessException(ApiErrorCode.VALIDATION_FAILED, "缺少必要標頭", HEADER);
+      throw new InvalidParameterException(ValidationDetailCode.REQUIRED, HEADER, "缺少必要標頭");
     }
     if (!KEY_FORMAT.matcher(key).matches()) {
-      throw new BusinessException(ApiErrorCode.VALIDATION_FAILED, "冪等鍵格式不正確", HEADER);
+      throw new InvalidParameterException(ValidationDetailCode.INVALID_FORMAT, HEADER, "冪等鍵格式不正確");
     }
     return key;
   }
