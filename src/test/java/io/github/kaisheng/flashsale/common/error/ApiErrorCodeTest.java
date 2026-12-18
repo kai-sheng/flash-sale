@@ -24,8 +24,8 @@ class ApiErrorCodeTest {
 
   @ParameterizedTest
   @EnumSource(ApiErrorCode.class)
-  void httpStatusIsBetween400And599(ApiErrorCode errorCode) {
-    assertThat(errorCode.httpStatus()).isBetween(400, 599);
+  void httpStatusIsError(ApiErrorCode errorCode) {
+    assertThat(errorCode.httpStatus().isError()).isTrue();
   }
 
   @ParameterizedTest
