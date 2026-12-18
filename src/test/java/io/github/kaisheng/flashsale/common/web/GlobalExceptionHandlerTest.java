@@ -78,8 +78,7 @@ class GlobalExceptionHandlerTest {
         .andExpect(jsonPath("$.error.details[?(@.target == 'name')].code").value("required"))
         .andExpect(
             jsonPath("$.error.details[?(@.target == 'quantity')].code").value("out_of_range"))
-        .andExpect(
-            jsonPath("$.error.details[?(@.target == 'email')].code").value("invalid_format"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'email')].code").value("invalid_format"))
         .andExpect(jsonPath("$.error.details[?(@.target == 'since')].code").value("invalid_value"));
   }
 

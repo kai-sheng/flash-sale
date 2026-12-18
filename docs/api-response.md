@@ -47,7 +47,7 @@
     "message": "驗證失敗",
     "target": "order",
     "details": [
-      { "code": "validation_failed", "message": "不得為空白", "target": "name" }
+      { "code": "required", "message": "不得空白", "target": "name" }
     ]
   }
 }
@@ -65,21 +65,36 @@
 | code | HTTP 狀態 | 何時發生 |
 | --- | --- | --- |
 | `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤或缺少參數 |
+| `invalid_request` | 框架給的 4xx | 框架判定為用戶端錯誤，但沒有下面任何一個專屬代碼 |
 | `not_found` | 404 | 路徑不存在 |
 | `activity_not_found` | 404 | 活動不存在 |
 | `order_not_found` | 404 | 訂單不存在 |
 | `method_not_allowed` | 405 | 路徑存在，但不支援這個 HTTP 方法 |
+| `not_acceptable` | 406 | `Accept` 指定的格式無法產生。錯誤回應本身仍以 JSON 輸出 |
 | `activity_not_open` | 409 | 活動尚未開始或已結束 |
 | `sold_out` | 409 | 名額已滿 |
 | `order_state_invalid` | 409 | 訂單狀態不允許此操作 |
+| `unsupported_media_type` | 415 | 請求的 `Content-Type` 不支援 |
 | `internal_error` | 500 | 未預期的錯誤 |
 
-驗證失敗時，每個出錯的欄位或參數各一筆 `details`，`target` 是欄位名稱或參數名稱。
+用戶端造成的錯誤一律回 4xx，不會回 500。只有未預期的錯誤才回 `internal_error`。
+
+### 驗證明細代碼
+
+驗證失敗時，每個出錯的欄位或參數各一筆 `details`，`target` 是欄位名稱或參數名稱。外層的 `error.code` 一律是 `validation_failed`，每筆明細的 `code` 是下面四個之一：
+
+| code | 何時發生 |
+| --- | --- |
+| `required` | 必填卻沒有值：`@NotNull`、`@NotBlank`、`@NotEmpty`，或缺少必要參數 |
+| `out_of_range` | 超出範圍或長度：`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax`、`@Size`、`@Positive`、`@PositiveOrZero`、`@Negative`、`@NegativeOrZero` |
+| `invalid_format` | 格式不對：`@Pattern`、`@Email`，或參數型別錯誤（例如數字欄位傳入文字） |
+| `invalid_value` | 其他驗證規則，包含自訂的驗證註解 |
 
 ## 通用規則
 
 - 欄位名稱用 camelCase。
 - 時間用 RFC 3339 格式，時區一律 UTC，例如 `2026-12-18T02:14:52Z`。
 - 值為 null 的欄位不輸出。
+- `message` 一律是繁體中文，不受伺服器語系或請求的 `Accept-Language` 影響。
 - 追蹤 ID 只放在 `X-Correlation-Id` 標頭，不放進 body。
 - 500 一律只回 `internal_error` 和固定訊息。例外內容與堆疊只寫進 log，不回給用戶端。
