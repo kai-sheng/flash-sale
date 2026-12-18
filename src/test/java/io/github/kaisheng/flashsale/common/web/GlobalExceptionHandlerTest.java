@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -127,6 +128,19 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
+  void missingHeaderReturnsRequired(CapturedOutput output) throws Exception {
+    mockMvc
+        .perform(get("/test/header"))
+        .andExpect(status().isBadRequest())
+        .andExpect(header().string("X-Error-Code", "validation_failed"))
+        .andExpect(jsonPath("$.error.code").value("validation_failed"))
+        .andExpect(jsonPath("$.error.details[0].code").value("required"))
+        .andExpect(jsonPath("$.error.details[0].target").value("X-Sample"));
+
+    assertThat(output.getAll()).doesNotContain("WARN [").doesNotContain("ERROR");
+  }
+
+  @Test
   void unsupportedContentTypeReturns415WithoutErrorLog(CapturedOutput output) throws Exception {
     mockMvc
         .perform(post("/test/body").contentType(MediaType.TEXT_PLAIN).content("name"))
@@ -149,15 +163,25 @@ class GlobalExceptionHandlerTest {
   }
 
   @Test
-  void otherFrameworkClientErrorKeepsItsStatusWithInvalidRequest(CapturedOutput output)
-      throws Exception {
+  void unclassifiedFrameworkClientErrorKeepsItsStatusAndLogsWarnWithExceptionType(
+      CapturedOutput output) throws Exception {
     mockMvc
         .perform(get("/test/gone"))
         .andExpect(status().isGone())
         .andExpect(header().string("X-Error-Code", "invalid_request"))
         .andExpect(jsonPath("$.error.code").value("invalid_request"));
 
-    assertThat(output.getAll()).doesNotContain("ERROR");
+    // 沒歸類到的情況要看得見：WARN 帶例外類別名稱，照名稱補專屬處理；但不算伺服器錯誤
+    assertThat(output.getAll())
+        .contains("WARN [")
+        .contains("org.springframework.web.server.ResponseStatusException")
+        .doesNotContain("ERROR");
+  }
+
+  @Test
+  void invalidRequestCodeIsNotDefinedInApiErrorCode() {
+    // invalid_request 的狀態碼不固定，所以不放進列舉；確認不會跟列舉裡的代碼撞名
+    assertThat(ApiErrorCode.fromCode(GlobalExceptionHandler.INVALID_REQUEST_CODE)).isEmpty();
   }
 
   @Test
