@@ -1,0 +1,15 @@
+# Maven 建置輸出
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 本機環境變數與機密（只提交範例檔）
+.env
+*.local.properties
+
+# 作業系統
+.DS_Store
+Thumbs.db

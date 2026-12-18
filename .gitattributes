@@ -1,0 +1,4 @@
+# 全部文字檔一律用 LF，避免 Windows 與 CI（Linux）換行不同導致格式檢查結果不一致
+* text=auto eol=lf
+# Windows 批次檔必須是 CRLF
+*.cmd text eol=crlf
