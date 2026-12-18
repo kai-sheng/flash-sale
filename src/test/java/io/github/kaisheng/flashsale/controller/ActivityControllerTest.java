@@ -1,8 +1,11 @@
 package io.github.kaisheng.flashsale.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
 import io.github.kaisheng.flashsale.common.web.Versioned;
+import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.service.ActivityService;
 import java.time.Instant;
@@ -20,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -34,6 +39,18 @@ class ActivityControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private ActivityService activityService;
+
+  private static final String VALID_CREATE_BODY =
+      """
+      {
+        "code": "XMAS-2026",
+        "name": "聖誕節限量搶購",
+        "organizerEmail": "event@example.com",
+        "startsAt": "2026-12-24T02:00:00Z",
+        "endsAt": "2026-12-24T04:00:00Z",
+        "totalQuota": 100
+      }
+      """;
 
   /** 查得到時回 200，body 是活動資料，版本號放在 ETag 標頭（含雙引號），不放進 body。 */
   @Test
@@ -142,6 +159,93 @@ class ActivityControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.details[0].code").value("out_of_range"))
         .andExpect(jsonPath("$.error.details[0].target").value("page"));
+  }
+
+  /** 新增成功：回 201，Location 是新資源的完整網址，ETag 是 "0"，body 是新資料。 */
+  @Test
+  void createActivityReturnsCreatedWithLocationAndETag() throws Exception {
+    var expectedRequest =
+        new ActivityCreateRequest(
+            "XMAS-2026",
+            "聖誕節限量搶購",
+            "event@example.com",
+            Instant.parse("2026-12-24T02:00:00Z"),
+            Instant.parse("2026-12-24T04:00:00Z"),
+            100);
+    when(activityService.createActivity(eq(expectedRequest)))
+        .thenReturn(new Versioned<>(sampleResponse(), 0L));
+
+    mockMvc
+        .perform(
+            post("/api/activities")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_CREATE_BODY))
+        .andExpect(status().isCreated())
+        .andExpect(header().string("Location", "http://localhost/api/activities/1"))
+        .andExpect(header().string("ETag", "\"0\""))
+        .andExpect(jsonPath("$.id").value(1))
+        .andExpect(jsonPath("$.code").value("XMAS-2026"));
+  }
+
+  /** 空的 body：每個必填欄位各一筆 required 明細，不會呼叫 Service。 */
+  @Test
+  void createActivityWithEmptyBodyReportsEveryRequiredField() throws Exception {
+    mockMvc
+        .perform(post("/api/activities").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"))
+        .andExpect(jsonPath("$.error.details.length()").value(6))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'code')].code").value("required"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'name')].code").value("required"))
+        .andExpect(
+            jsonPath("$.error.details[?(@.target == 'organizerEmail')].code").value("required"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'startsAt')].code").value("required"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'endsAt')].code").value("required"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'totalQuota')].code").value("required"));
+  }
+
+  /** 格式與範圍錯誤：代碼不符規則、信箱格式錯、名稱太長、名額為 0，各自回對應的明細代碼。 */
+  @Test
+  void createActivityReportsFormatAndRangeErrors() throws Exception {
+    var body =
+        """
+        {
+          "code": "xmas 2026",
+          "name": "%s",
+          "organizerEmail": "not-an-email",
+          "startsAt": "2026-12-24T02:00:00Z",
+          "endsAt": "2026-12-24T04:00:00Z",
+          "totalQuota": 0
+        }
+        """
+            .formatted("名".repeat(101));
+
+    mockMvc
+        .perform(post("/api/activities").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.details.length()").value(4))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'code')].code").value("invalid_format"))
+        .andExpect(jsonPath("$.error.details[?(@.target == 'name')].code").value("out_of_range"))
+        .andExpect(
+            jsonPath("$.error.details[?(@.target == 'organizerEmail')].code")
+                .value("invalid_format"))
+        .andExpect(
+            jsonPath("$.error.details[?(@.target == 'totalQuota')].code").value("out_of_range"));
+  }
+
+  /** 代碼重複時回 409 與 activity_code_duplicated。 */
+  @Test
+  void createActivityReturnsConflictWhenCodeDuplicated() throws Exception {
+    when(activityService.createActivity(any()))
+        .thenThrow(new BusinessException(ApiErrorCode.ACTIVITY_CODE_DUPLICATED));
+
+    mockMvc
+        .perform(
+            post("/api/activities")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_CREATE_BODY))
+        .andExpect(status().isConflict())
+        .andExpect(header().string("X-Error-Code", "activity_code_duplicated"));
   }
 
   /** 建立一筆固定內容的回應資料。 */

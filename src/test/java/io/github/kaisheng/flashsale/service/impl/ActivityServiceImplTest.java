@@ -2,11 +2,15 @@ package io.github.kaisheng.flashsale.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.entity.Activity;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
@@ -14,6 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.domain.Sort;
@@ -67,6 +72,83 @@ class ActivityServiceImplTest {
 
     assertThat(result.getContent()).extracting(ActivityResponse::id).containsExactly(3L);
     assertThat(result.hasNext()).isTrue();
+  }
+
+  /** 新增成功：存入資料庫，回傳資料庫產生的 id 與版本號 0。 */
+  @Test
+  void createActivitySavesAndReturnsVersionZero() {
+    when(repository.existsByCode("XMAS-2026")).thenReturn(false);
+    when(repository.saveAndFlush(any(Activity.class)))
+        .thenAnswer(invocation -> {
+          Activity saved = invocation.getArgument(0);
+          ReflectionTestUtils.setField(saved, "id", 1L);
+          ReflectionTestUtils.setField(saved, "version", 0L);
+          return saved;
+        });
+
+    var result = service.createActivity(createRequest(STARTS_AT, ENDS_AT));
+
+    assertThat(result.version()).isZero();
+    assertThat(result.body().id()).isEqualTo(1L);
+    assertThat(result.body().code()).isEqualTo("XMAS-2026");
+    assertThat(result.body().totalQuota()).isEqualTo(100);
+  }
+
+  /** 結束時間沒有晚於開始時間：回 validation_failed，target 是 endsAt，而且不寫入資料庫。 */
+  @Test
+  void createActivityRejectsEndNotAfterStart() {
+    assertThatThrownBy(() -> service.createActivity(createRequest(STARTS_AT, STARTS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> {
+              assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.VALIDATION_FAILED);
+              assertThat(ex.target()).isEqualTo("endsAt");
+            });
+    verify(repository, never()).saveAndFlush(any());
+  }
+
+  /** 第一道防線：代碼已存在就回 activity_code_duplicated，不寫入資料庫。 */
+  @Test
+  void createActivityRejectsExistingCode() {
+    when(repository.existsByCode("XMAS-2026")).thenReturn(true);
+
+    assertThatThrownBy(() -> service.createActivity(createRequest(STARTS_AT, ENDS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_CODE_DUPLICATED));
+    verify(repository, never()).saveAndFlush(any());
+  }
+
+  /** 第二道防線：兩個請求同時通過第一道檢查，後到的被唯一索引擋下，一樣轉成 activity_code_duplicated。 */
+  @Test
+  void createActivityTranslatesUniqueIndexViolation() {
+    when(repository.existsByCode("XMAS-2026")).thenReturn(false);
+    when(repository.saveAndFlush(any(Activity.class)))
+        .thenThrow(
+            new DataIntegrityViolationException(
+                "Violation of UNIQUE KEY constraint '" + Activity.CODE_UNIQUE_CONSTRAINT + "'."));
+
+    assertThatThrownBy(() -> service.createActivity(createRequest(STARTS_AT, ENDS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_CODE_DUPLICATED));
+  }
+
+  /** 其他約束違反不是用戶端的錯，原樣往上丟，最後由全域處理回 500，不可誤判成代碼重複。 */
+  @Test
+  void createActivityRethrowsOtherIntegrityViolations() {
+    when(repository.existsByCode("XMAS-2026")).thenReturn(false);
+    var other = new DataIntegrityViolationException("CHECK constraint 'ck_activity_total_quota'");
+    when(repository.saveAndFlush(any(Activity.class))).thenThrow(other);
+
+    assertThatThrownBy(() -> service.createActivity(createRequest(STARTS_AT, ENDS_AT)))
+        .isSameAs(other);
+  }
+
+  /** 建立一筆新增請求，只有時間由呼叫端指定。 */
+  private static ActivityCreateRequest createRequest(Instant startsAt, Instant endsAt) {
+    return new ActivityCreateRequest(
+        "XMAS-2026", "聖誕節限量搶購", "event@example.com", startsAt, endsAt, 100);
   }
 
   /**

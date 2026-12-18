@@ -64,13 +64,18 @@ class ActivityRepositoryTest {
     assertThat(repository.existsByCode("NONE-0000")).isFalse();
   }
 
-  /** 代碼重複時，資料庫的唯一索引會擋下第二筆。 */
+  /** 代碼重複時，資料庫的唯一索引會擋下第二筆，錯誤訊息帶有索引名稱。 */
   @Test
   void duplicateCodeIsRejectedByUniqueIndex() {
     repository.saveAndFlush(newActivity("XMAS-2026"));
 
+    // Service 靠錯誤訊息裡的索引名稱，分辨「代碼重複」與其他約束違反，所以要確認 SQL Server 的訊息真的帶有這個名稱
     assertThatThrownBy(() -> repository.saveAndFlush(newActivity("XMAS-2026")))
-        .isInstanceOf(DataIntegrityViolationException.class);
+        .isInstanceOfSatisfying(
+            DataIntegrityViolationException.class,
+            ex ->
+                assertThat(ex.getMostSpecificCause().getMessage())
+                    .contains(Activity.CODE_UNIQUE_CONSTRAINT));
   }
 
   /** 每次更新，版本號加 1。 */
