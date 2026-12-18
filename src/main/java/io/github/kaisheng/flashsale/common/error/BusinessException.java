@@ -1,6 +1,5 @@
 package io.github.kaisheng.flashsale.common.error;
 
-import java.io.Serial;
 import java.util.Objects;
 
 /**
@@ -13,8 +12,6 @@ import java.util.Objects;
  * 傳入，原因例外自己的堆疊仍會保留。
  */
 public class BusinessException extends RuntimeException {
-
-  @Serial private static final long serialVersionUID = 1L;
 
   private final ApiErrorCode errorCode;
 
