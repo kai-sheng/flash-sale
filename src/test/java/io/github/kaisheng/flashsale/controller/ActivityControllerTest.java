@@ -27,6 +27,7 @@ import io.github.kaisheng.flashsale.service.ActivityService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -45,6 +46,10 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @WebMvcTest(ActivityController.class)
 class ActivityControllerTest {
+
+  // 對外的 id 是 UUID；內部流水號不會出現在 API
+  private static final UUID ID = UUID.fromString("3f2b8c1e-9a4d-4e6b-8c1f-2a7d5e9b0c14");
+  private static final UUID MISSING_ID = UUID.fromString("00000000-0000-4000-8000-000000000099");
 
   @Autowired private MockMvc mockMvc;
 
@@ -79,10 +84,10 @@ class ActivityControllerTest {
   /** 查得到時回 200，body 是活動資料，版本號放在 ETag 標頭（含雙引號），不放進 body。 */
   @Test
   void getActivityReturnsBodyAndETag() throws Exception {
-    when(activityService.getActivity(1L)).thenReturn(new Versioned<>(sampleResponse(), 3L));
+    when(activityService.getActivity(ID)).thenReturn(new Versioned<>(sampleResponse(), 3L));
 
     mockMvc
-        .perform(get("/api/activities/1"))
+        .perform(get("/api/activities/" + ID))
         .andExpect(status().isOk())
         .andExpect(header().string("ETag", "\"3\""))
         .andExpect(
@@ -90,7 +95,7 @@ class ActivityControllerTest {
                 .json(
                     """
                     {
-                      "id": 1,
+                      "id": "3f2b8c1e-9a4d-4e6b-8c1f-2a7d5e9b0c14",
                       "code": "XMAS-2026",
                       "name": "聖誕節限量搶購",
                       "organizerEmail": "event@example.com",
@@ -102,20 +107,30 @@ class ActivityControllerTest {
                     true));
   }
 
+  /** 舊的流水號網址（例如 /api/activities/131）不再有效：回 400 invalid_format，不會洩漏內部 id 是否存在。 */
+  @Test
+  void getActivityByNumericIdIsRejected() throws Exception {
+    mockMvc
+        .perform(get("/api/activities/131"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.details[0].code").value("invalid_format"))
+        .andExpect(jsonPath("$.error.details[0].target").value("id"));
+  }
+
   /** 查不到時回 404 與 activity_not_found。 */
   @Test
   void getActivityReturnsNotFound() throws Exception {
-    when(activityService.getActivity(99L))
+    when(activityService.getActivity(MISSING_ID))
         .thenThrow(new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
 
     mockMvc
-        .perform(get("/api/activities/99"))
+        .perform(get("/api/activities/" + MISSING_ID))
         .andExpect(status().isNotFound())
         .andExpect(header().string("X-Error-Code", "activity_not_found"))
         .andExpect(jsonPath("$.error.code").value("activity_not_found"));
   }
 
-  /** id 不是數字時回 400，明細代碼 invalid_format，target 是參數名稱 id。 */
+  /** id 不是 UUID 時回 400，明細代碼 invalid_format，target 是參數名稱 id。 */
   @Test
   void getActivityWithNonNumericIdReturnsInvalidFormat() throws Exception {
     mockMvc
@@ -206,9 +221,9 @@ class ActivityControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_CREATE_BODY))
         .andExpect(status().isCreated())
-        .andExpect(header().string("Location", "http://localhost/api/activities/1"))
+        .andExpect(header().string("Location", "http://localhost/api/activities/" + ID))
         .andExpect(header().string("ETag", "\"0\""))
-        .andExpect(jsonPath("$.id").value(1))
+        .andExpect(jsonPath("$.id").value(ID.toString()))
         .andExpect(jsonPath("$.code").value("XMAS-2026"));
   }
 
@@ -292,18 +307,18 @@ class ActivityControllerTest {
             Instant.parse("2026-12-24T02:00:00Z"),
             Instant.parse("2026-12-24T04:00:00Z"),
             200);
-    when(activityService.updateActivity(eq(1L), eq(3L), eq(expectedRequest)))
+    when(activityService.updateActivity(eq(ID), eq(3L), eq(expectedRequest)))
         .thenReturn(new Versioned<>(sampleResponse(), 4L));
 
     mockMvc
         .perform(
-            put("/api/activities/1")
+            put("/api/activities/" + ID)
                 .header("If-Match", "\"3\"")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_UPDATE_BODY))
         .andExpect(status().isOk())
         .andExpect(header().string("ETag", "\"4\""))
-        .andExpect(jsonPath("$.id").value(1));
+        .andExpect(jsonPath("$.id").value(ID.toString()));
   }
 
   /** 沒帶 If-Match：回 400，明細 required，target 是標頭名稱。 */
@@ -311,7 +326,7 @@ class ActivityControllerTest {
   void updateActivityWithoutIfMatchReturnsRequired() throws Exception {
     mockMvc
         .perform(
-            put("/api/activities/1")
+            put("/api/activities/" + ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_UPDATE_BODY))
         .andExpect(status().isBadRequest())
@@ -324,24 +339,24 @@ class ActivityControllerTest {
   void updateActivityWithMalformedIfMatchReturnsPreconditionFailed() throws Exception {
     mockMvc
         .perform(
-            put("/api/activities/1")
+            put("/api/activities/" + ID)
                 .header("If-Match", "3")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_UPDATE_BODY))
         .andExpect(status().isPreconditionFailed())
         .andExpect(header().string("X-Error-Code", "precondition_failed"));
-    verify(activityService, never()).updateActivity(any(Long.class), any(Long.class), any());
+    verify(activityService, never()).updateActivity(any(UUID.class), any(Long.class), any());
   }
 
   /** 第二道防線：寫入時 @Version 發現被別人搶先改掉，由全域處理轉成 412。 */
   @Test
   void optimisticLockFailureBecomesPreconditionFailed() throws Exception {
-    when(activityService.updateActivity(eq(1L), eq(3L), any()))
+    when(activityService.updateActivity(eq(ID), eq(3L), any()))
         .thenThrow(new ObjectOptimisticLockingFailureException("Activity", 1L));
 
     mockMvc
         .perform(
-            put("/api/activities/1")
+            put("/api/activities/" + ID)
                 .header("If-Match", "\"3\"")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(VALID_UPDATE_BODY))
@@ -355,7 +370,7 @@ class ActivityControllerTest {
   void updateActivityWithEmptyBodyReportsEveryRequiredField() throws Exception {
     mockMvc
         .perform(
-            put("/api/activities/1")
+            put("/api/activities/" + ID)
                 .header("If-Match", "\"3\"")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
@@ -367,18 +382,18 @@ class ActivityControllerTest {
   @Test
   void deleteActivityReturnsNoContent() throws Exception {
     mockMvc
-        .perform(delete("/api/activities/1").header("If-Match", "\"3\""))
+        .perform(delete("/api/activities/" + ID).header("If-Match", "\"3\""))
         .andExpect(status().isNoContent())
         .andExpect(content().string(""));
 
-    verify(activityService).deleteActivity(1L, 3L);
+    verify(activityService).deleteActivity(ID, 3L);
   }
 
   /** 刪除一樣必須帶 If-Match，沒帶回 400 required。 */
   @Test
   void deleteActivityWithoutIfMatchReturnsRequired() throws Exception {
     mockMvc
-        .perform(delete("/api/activities/1"))
+        .perform(delete("/api/activities/" + ID))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.details[0].target").value("If-Match"));
   }
@@ -388,10 +403,10 @@ class ActivityControllerTest {
   void deleteActivityWithStaleVersionReturnsPreconditionFailed() throws Exception {
     doThrow(new BusinessException(ApiErrorCode.PRECONDITION_FAILED))
         .when(activityService)
-        .deleteActivity(1L, 2L);
+        .deleteActivity(ID, 2L);
 
     mockMvc
-        .perform(delete("/api/activities/1").header("If-Match", "\"2\""))
+        .perform(delete("/api/activities/" + ID).header("If-Match", "\"2\""))
         .andExpect(status().isPreconditionFailed())
         .andExpect(header().string("X-Error-Code", "precondition_failed"));
   }
@@ -401,10 +416,10 @@ class ActivityControllerTest {
   void deleteActivityReturnsNotFound() throws Exception {
     doThrow(new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND))
         .when(activityService)
-        .deleteActivity(99L, 0L);
+        .deleteActivity(MISSING_ID, 0L);
 
     mockMvc
-        .perform(delete("/api/activities/99").header("If-Match", "\"0\""))
+        .perform(delete("/api/activities/" + MISSING_ID).header("If-Match", "\"0\""))
         .andExpect(status().isNotFound())
         .andExpect(header().string("X-Error-Code", "activity_not_found"));
   }
@@ -419,7 +434,7 @@ class ActivityControllerTest {
     var missingIfMatch =
         mockMvc
             .perform(
-                put("/api/activities/1")
+                put("/api/activities/" + ID)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(VALID_UPDATE_BODY))
             .andReturn()
@@ -445,7 +460,7 @@ class ActivityControllerTest {
   /** 建立一筆固定內容的回應資料。 */
   private static ActivityResponse sampleResponse() {
     return new ActivityResponse(
-        1L,
+        ID,
         "XMAS-2026",
         "聖誕節限量搶購",
         "event@example.com",

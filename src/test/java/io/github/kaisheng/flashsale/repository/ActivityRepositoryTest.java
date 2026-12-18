@@ -43,6 +43,24 @@ class ActivityRepositoryTest {
     assertThat(saved.getVersion()).isZero();
   }
 
+  /** 對外 id：建立時就產生，存入後可以用它查回同一筆；每筆都不一樣。 */
+  @Test
+  void publicIdIsAssignedAndFindable() {
+    var first = repository.saveAndFlush(newActivity(uniqueCode()));
+    var second = repository.saveAndFlush(newActivity(uniqueCode()));
+    entityManager.clear();
+
+    assertThat(first.getPublicId()).isNotNull().isNotEqualTo(second.getPublicId());
+    assertThat(repository.findByPublicId(first.getPublicId()))
+        .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(first.getId()));
+  }
+
+  /** 不存在的對外 id 查不到資料。 */
+  @Test
+  void findByUnknownPublicIdReturnsEmpty() {
+    assertThat(repository.findByPublicId(UUID.randomUUID())).isEmpty();
+  }
+
   /** 中文名稱與 UTC 時間寫入再讀出後完全相同，證明欄位型別（NVARCHAR、DATETIMEOFFSET）正確。 */
   @Test
   void chineseNameAndUtcTimesSurviveRoundTrip() {

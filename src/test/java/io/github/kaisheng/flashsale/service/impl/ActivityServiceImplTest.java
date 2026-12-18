@@ -18,6 +18,7 @@ import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -31,18 +32,21 @@ class ActivityServiceImplTest {
   private static final Instant STARTS_AT = Instant.parse("2026-12-24T02:00:00Z");
   private static final Instant ENDS_AT = Instant.parse("2026-12-24T04:00:00Z");
 
+  private static final UUID MISSING_ID = UUID.fromString("00000000-0000-4000-8000-000000000099");
+
   private final ActivityRepository repository = mock(ActivityRepository.class);
   private final ActivityServiceImpl service = new ActivityServiceImpl(repository);
 
   /** 查得到時，回傳轉換後的資料與目前的版本號。 */
   @Test
   void getActivityReturnsResponseWithVersion() {
-    when(repository.findById(1L)).thenReturn(Optional.of(storedActivity(1L, 3L)));
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
 
-    var result = service.getActivity(1L);
+    var result = service.getActivity(stored.getPublicId());
 
     assertThat(result.version()).isEqualTo(3L);
-    assertThat(result.body().id()).isEqualTo(1L);
+    assertThat(result.body().id()).isEqualTo(stored.getPublicId());
     assertThat(result.body().code()).isEqualTo("XMAS-2026");
     assertThat(result.body().name()).isEqualTo("聖誕節限量搶購");
     assertThat(result.body().organizerEmail()).isEqualTo("event@example.com");
@@ -54,9 +58,9 @@ class ActivityServiceImplTest {
   /** 查不到時，丟出 activity_not_found 業務例外。 */
   @Test
   void getActivityThrowsWhenNotFound() {
-    when(repository.findById(99L)).thenReturn(Optional.empty());
+    when(repository.findByPublicId(MISSING_ID)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.getActivity(99L))
+    assertThatThrownBy(() -> service.getActivity(MISSING_ID))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
@@ -66,12 +70,15 @@ class ActivityServiceImplTest {
   @Test
   void listActivitiesQueriesSortedByIdAndMapsToResponses() {
     var pageable = PageRequest.of(1, 2, Sort.by("id"));
+    var stored = storedActivity(0L);
     when(repository.findAllBy(pageable))
-        .thenReturn(new SliceImpl<>(List.of(storedActivity(3L, 0L)), pageable, true));
+        .thenReturn(new SliceImpl<>(List.of(stored), pageable, true));
 
     var result = service.listActivities(1, 2);
 
-    assertThat(result.getContent()).extracting(ActivityResponse::id).containsExactly(3L);
+    assertThat(result.getContent())
+        .extracting(ActivityResponse::id)
+        .containsExactly(stored.getPublicId());
     assertThat(result.hasNext()).isTrue();
   }
 
@@ -90,7 +97,7 @@ class ActivityServiceImplTest {
     var result = service.createActivity(createRequest(STARTS_AT, ENDS_AT));
 
     assertThat(result.version()).isZero();
-    assertThat(result.body().id()).isEqualTo(1L);
+    assertThat(result.body().id()).isNotNull();
     assertThat(result.body().code()).isEqualTo("XMAS-2026");
     assertThat(result.body().totalQuota()).isEqualTo(100);
   }
@@ -149,8 +156,8 @@ class ActivityServiceImplTest {
   /** 修改成功：欄位整組更新，回傳寫入後的新版本號。 */
   @Test
   void updateActivityAppliesChangesAndReturnsNewVersion() {
-    var stored = storedActivity(1L, 3L);
-    when(repository.findById(1L)).thenReturn(Optional.of(stored));
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
     when(repository.saveAndFlush(stored))
         .thenAnswer(invocation -> {
           // 模擬 JPA 寫入時把版本號加 1
@@ -158,7 +165,8 @@ class ActivityServiceImplTest {
           return stored;
         });
 
-    var result = service.updateActivity(1L, 3L, updateRequest(STARTS_AT, ENDS_AT));
+    var result =
+        service.updateActivity(stored.getPublicId(), 3L, updateRequest(STARTS_AT, ENDS_AT));
 
     assertThat(result.version()).isEqualTo(4L);
     assertThat(result.body().name()).isEqualTo("聖誕節加碼");
@@ -169,9 +177,11 @@ class ActivityServiceImplTest {
   /** 第一道防線：用戶端帶來的版本跟資料庫目前的不同，回 precondition_failed，而且不寫入。 */
   @Test
   void updateActivityRejectsStaleVersion() {
-    when(repository.findById(1L)).thenReturn(Optional.of(storedActivity(1L, 3L)));
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
 
-    assertThatThrownBy(() -> service.updateActivity(1L, 2L, updateRequest(STARTS_AT, ENDS_AT)))
+    assertThatThrownBy(() ->
+            service.updateActivity(stored.getPublicId(), 2L, updateRequest(STARTS_AT, ENDS_AT)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.PRECONDITION_FAILED));
@@ -181,9 +191,10 @@ class ActivityServiceImplTest {
   /** 要修改的活動不存在時，回 activity_not_found。 */
   @Test
   void updateActivityThrowsWhenNotFound() {
-    when(repository.findById(99L)).thenReturn(Optional.empty());
+    when(repository.findByPublicId(MISSING_ID)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.updateActivity(99L, 0L, updateRequest(STARTS_AT, ENDS_AT)))
+    assertThatThrownBy(
+            () -> service.updateActivity(MISSING_ID, 0L, updateRequest(STARTS_AT, ENDS_AT)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
@@ -192,19 +203,20 @@ class ActivityServiceImplTest {
   /** 修改時一樣檢查結束時間要晚於開始時間，不合法就不查資料庫。 */
   @Test
   void updateActivityRejectsEndNotAfterStart() {
-    assertThatThrownBy(() -> service.updateActivity(1L, 3L, updateRequest(ENDS_AT, STARTS_AT)))
+    assertThatThrownBy(
+            () -> service.updateActivity(MISSING_ID, 3L, updateRequest(ENDS_AT, STARTS_AT)))
         .isInstanceOfSatisfying(
             BusinessException.class, ex -> assertThat(ex.target()).isEqualTo("endsAt"));
-    verify(repository, never()).findById(any());
+    verify(repository, never()).findByPublicId(any());
   }
 
   /** 刪除成功：刪除後立刻 flush，讓版本衝突在這個方法裡就發生。 */
   @Test
   void deleteActivityDeletesAndFlushes() {
-    var stored = storedActivity(1L, 3L);
-    when(repository.findById(1L)).thenReturn(Optional.of(stored));
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
 
-    service.deleteActivity(1L, 3L);
+    service.deleteActivity(stored.getPublicId(), 3L);
 
     verify(repository).delete(stored);
     verify(repository).flush();
@@ -213,9 +225,10 @@ class ActivityServiceImplTest {
   /** 版本不符時不刪除，回 precondition_failed。 */
   @Test
   void deleteActivityRejectsStaleVersion() {
-    when(repository.findById(1L)).thenReturn(Optional.of(storedActivity(1L, 3L)));
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
 
-    assertThatThrownBy(() -> service.deleteActivity(1L, 2L))
+    assertThatThrownBy(() -> service.deleteActivity(stored.getPublicId(), 2L))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.PRECONDITION_FAILED));
@@ -225,9 +238,9 @@ class ActivityServiceImplTest {
   /** 要刪除的活動不存在時，回 activity_not_found。 */
   @Test
   void deleteActivityThrowsWhenNotFound() {
-    when(repository.findById(99L)).thenReturn(Optional.empty());
+    when(repository.findByPublicId(MISSING_ID)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.deleteActivity(99L, 0L))
+    assertThatThrownBy(() -> service.deleteActivity(MISSING_ID, 0L))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
@@ -247,12 +260,12 @@ class ActivityServiceImplTest {
   /**
    * 模擬一筆已存在資料庫的活動。
    *
-   * <p>id 與版本號平常由資料庫和 JPA 設定，Entity 沒有 setter，所以測試用反射直接寫入欄位。
+   * <p>內部 id 與版本號平常由資料庫和 JPA 設定；對外的 publicId 由建構子產生，Entity 沒有 setter，所以測試用反射直接寫入欄位。
    */
-  private static Activity storedActivity(long id, long version) {
+  private static Activity storedActivity(long version) {
     var activity =
         new Activity("XMAS-2026", "聖誕節限量搶購", "event@example.com", STARTS_AT, ENDS_AT, 100);
-    ReflectionTestUtils.setField(activity, "id", id);
+    ReflectionTestUtils.setField(activity, "id", 1L);
     ReflectionTestUtils.setField(activity, "version", version);
     return activity;
   }

@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -158,7 +159,7 @@ class IdempotencyFilterTest {
   /** 建立一筆固定內容的回應資料。 */
   private static ActivityResponse sampleResponse() {
     return new ActivityResponse(
-        1L,
+        UUID.fromString("3f2b8c1e-9a4d-4e6b-8c1f-2a7d5e9b0c14"),
         "XMAS-2026",
         "聖誕節限量搶購",
         "event@example.com",
