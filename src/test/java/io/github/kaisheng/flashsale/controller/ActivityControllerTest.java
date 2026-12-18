@@ -18,6 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
+import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
 import io.github.kaisheng.flashsale.common.idempotency.IdempotencyStore;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
@@ -273,12 +275,38 @@ class ActivityControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.details.length()").value(4))
         .andExpect(jsonPath("$.error.details[?(@.target == 'code')].code").value("invalid_format"))
+        // 訊息要讓使用者看得懂，不可直接露出正規表示式
+        .andExpect(
+            jsonPath("$.error.details[?(@.target == 'code')].message")
+                .value("只能包含大寫英文字母、數字與 -，長度 3 到 32"))
         .andExpect(jsonPath("$.error.details[?(@.target == 'name')].code").value("out_of_range"))
         .andExpect(
             jsonPath("$.error.details[?(@.target == 'organizerEmail')].code")
                 .value("invalid_format"))
         .andExpect(
             jsonPath("$.error.details[?(@.target == 'totalQuota')].code").value("out_of_range"));
+  }
+
+  /** Service 的跨欄位檢查失敗時，回應格式跟欄位驗證失敗相同：明細放在 details，外層不放 target。 */
+  @Test
+  void crossFieldValidationErrorUsesDetailsFormat() throws Exception {
+    when(activityService.createActivity(any()))
+        .thenThrow(
+            new InvalidParameterException(
+                ValidationDetailCode.INVALID_VALUE, "endsAt", "結束時間必須晚於開始時間"));
+
+    mockMvc
+        .perform(
+            post("/api/activities")
+                .header("Idempotency-Key", "test-key")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_CREATE_BODY))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"))
+        .andExpect(jsonPath("$.error.target").doesNotExist())
+        .andExpect(jsonPath("$.error.details[0].code").value("invalid_value"))
+        .andExpect(jsonPath("$.error.details[0].target").value("endsAt"))
+        .andExpect(jsonPath("$.error.details[0].message").value("結束時間必須晚於開始時間"));
   }
 
   /** 代碼重複時回 409 與 activity_code_duplicated。 */

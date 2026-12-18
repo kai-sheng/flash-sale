@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
+import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
@@ -102,14 +104,18 @@ class ActivityServiceImplTest {
     assertThat(result.body().totalQuota()).isEqualTo(100);
   }
 
-  /** 結束時間沒有晚於開始時間：回 validation_failed，target 是 endsAt，而且不寫入資料庫。 */
+  /**
+   * 結束時間沒有晚於開始時間：丟出單一參數驗證錯誤（明細代碼 invalid_value、target 是 endsAt），而且不寫入資料庫。
+   *
+   * <p>跟欄位驗證失敗走同一種例外，回應才會一樣放在 details 裡（docs/api-response.md 的驗證失敗規格）。
+   */
   @Test
   void createActivityRejectsEndNotAfterStart() {
     assertThatThrownBy(() -> service.createActivity(createRequest(STARTS_AT, STARTS_AT)))
         .isInstanceOfSatisfying(
-            BusinessException.class,
+            InvalidParameterException.class,
             ex -> {
-              assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.VALIDATION_FAILED);
+              assertThat(ex.detailCode()).isEqualTo(ValidationDetailCode.INVALID_VALUE);
               assertThat(ex.target()).isEqualTo("endsAt");
             });
     verify(repository, never()).saveAndFlush(any());
@@ -206,7 +212,11 @@ class ActivityServiceImplTest {
     assertThatThrownBy(
             () -> service.updateActivity(MISSING_ID, 3L, updateRequest(ENDS_AT, STARTS_AT)))
         .isInstanceOfSatisfying(
-            BusinessException.class, ex -> assertThat(ex.target()).isEqualTo("endsAt"));
+            InvalidParameterException.class,
+            ex -> {
+              assertThat(ex.detailCode()).isEqualTo(ValidationDetailCode.INVALID_VALUE);
+              assertThat(ex.target()).isEqualTo("endsAt");
+            });
     verify(repository, never()).findByPublicId(any());
   }
 
