@@ -22,6 +22,10 @@ public enum ApiErrorCode {
   NOT_ACCEPTABLE("not_acceptable", HttpStatus.NOT_ACCEPTABLE, "無法產生要求的回應格式"),
   UNSUPPORTED_MEDIA_TYPE(
       "unsupported_media_type", HttpStatus.UNSUPPORTED_MEDIA_TYPE, "不支援此 Content-Type"),
+  IDEMPOTENCY_REQUEST_IN_PROGRESS(
+      "idempotency_request_in_progress", HttpStatus.CONFLICT, "相同冪等鍵的請求仍在處理中，請稍後再試"),
+  IDEMPOTENCY_KEY_REUSED(
+      "idempotency_key_reused", HttpStatus.UNPROCESSABLE_CONTENT, "冪等鍵已用於內容不同的請求"),
   PRECONDITION_FAILED("precondition_failed", HttpStatus.PRECONDITION_FAILED, "資料已被其他人修改，請重新取得最新資料"),
   ACTIVITY_NOT_FOUND("activity_not_found", HttpStatus.NOT_FOUND, "活動不存在"),
   ACTIVITY_CODE_DUPLICATED("activity_code_duplicated", HttpStatus.CONFLICT, "活動代碼已存在"),
