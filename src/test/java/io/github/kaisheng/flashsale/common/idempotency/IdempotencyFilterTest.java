@@ -77,24 +77,33 @@ class IdempotencyFilterTest {
     verify(activityService, times(1)).createActivity(any());
   }
 
-  /** 沒帶 Idempotency-Key：回 400，不呼叫 Service。 */
+  /**
+   * 沒帶 Idempotency-Key：回 400，不呼叫 Service。
+   *
+   * <p>格式照 docs/api-response.md 的驗證失敗規格：明細代碼 required、target 是標頭名稱，放在 details 裡，外層不放 target。
+   */
   @Test
-  void missingKeyReturnsValidationFailed() throws Exception {
+  void missingKeyReturnsRequiredDetail() throws Exception {
     mockMvc
         .perform(post("/api/activities").contentType(MediaType.APPLICATION_JSON).content(BODY))
         .andExpect(status().isBadRequest())
         .andExpect(header().string("X-Error-Code", "validation_failed"))
-        .andExpect(jsonPath("$.error.target").value(IdempotencyFilter.HEADER));
+        .andExpect(jsonPath("$.error.target").doesNotExist())
+        .andExpect(jsonPath("$.error.details.length()").value(1))
+        .andExpect(jsonPath("$.error.details[0].code").value("required"))
+        .andExpect(jsonPath("$.error.details[0].target").value(IdempotencyFilter.HEADER));
     verify(activityService, never()).createActivity(any());
   }
 
-  /** 鍵超過 64 個字元：回 400。 */
+  /** 鍵超過 64 個字元：回 400，明細代碼 invalid_format，target 是標頭名稱。 */
   @Test
-  void overlongKeyReturnsValidationFailed() throws Exception {
+  void overlongKeyReturnsInvalidFormatDetail() throws Exception {
     mockMvc
         .perform(create("k".repeat(65), BODY))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error.target").value(IdempotencyFilter.HEADER));
+        .andExpect(jsonPath("$.error.target").doesNotExist())
+        .andExpect(jsonPath("$.error.details[0].code").value("invalid_format"))
+        .andExpect(jsonPath("$.error.details[0].target").value(IdempotencyFilter.HEADER));
   }
 
   /** 同一個鍵拿去送不同內容：回 422 idempotency_key_reused，第二次不呼叫 Service。 */

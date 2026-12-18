@@ -1,5 +1,6 @@
 package io.github.kaisheng.flashsale.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -25,6 +26,7 @@ import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.service.ActivityService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -34,6 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * ActivityController 的測試：只載入 Web 層，Service 用 Mockito 假造。
@@ -404,6 +407,39 @@ class ActivityControllerTest {
         .perform(delete("/api/activities/99").header("If-Match", "\"0\""))
         .andExpect(status().isNotFound())
         .andExpect(header().string("X-Error-Code", "activity_not_found"));
+  }
+
+  /**
+   * 缺少必要標頭時，不論錯誤是 Controller 參數綁定（If-Match）還是 Filter（Idempotency-Key）產生的，回應結構都必須一樣。
+   *
+   * <p>把兩份回應的標頭名稱換成同一個字後整份比對，任何欄位位置或有無的差異都會失敗。
+   */
+  @Test
+  void missingHeaderErrorsHaveIdenticalStructureRegardlessOfSource() throws Exception {
+    var missingIfMatch =
+        mockMvc
+            .perform(
+                put("/api/activities/1")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(VALID_UPDATE_BODY))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var missingIdempotencyKey =
+        mockMvc
+            .perform(
+                post("/api/activities")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(VALID_CREATE_BODY))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    var json = JsonMapper.builder().build();
+    var fromController = json.readValue(missingIfMatch.replace("If-Match", "HEADER"), Map.class);
+    var fromFilter =
+        json.readValue(missingIdempotencyKey.replace("Idempotency-Key", "HEADER"), Map.class);
+    assertThat(fromFilter).isEqualTo(fromController);
   }
 
   /** 建立一筆固定內容的回應資料。 */
