@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.kaisheng.flashsale.entity.Activity;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -35,7 +36,8 @@ class ActivityRepositoryTest {
   /** 新增後由資料庫產生 id，版本號從 0 開始。 */
   @Test
   void savingNewActivityAssignsIdAndVersionZero() {
-    var saved = repository.saveAndFlush(newActivity("XMAS-2026"));
+    var code = uniqueCode();
+    var saved = repository.saveAndFlush(newActivity(code));
 
     assertThat(saved.getId()).isNotNull();
     assertThat(saved.getVersion()).isZero();
@@ -44,7 +46,8 @@ class ActivityRepositoryTest {
   /** 中文名稱與 UTC 時間寫入再讀出後完全相同，證明欄位型別（NVARCHAR、DATETIMEOFFSET）正確。 */
   @Test
   void chineseNameAndUtcTimesSurviveRoundTrip() {
-    var id = repository.saveAndFlush(newActivity("XMAS-2026")).getId();
+    var code = uniqueCode();
+    var id = repository.saveAndFlush(newActivity(code)).getId();
     // 清掉 JPA 的快取，下一次 findById 才會真的去資料庫讀，而不是拿記憶體裡同一個物件
     entityManager.clear();
 
@@ -58,19 +61,21 @@ class ActivityRepositoryTest {
   /** 依代碼查詢是否存在：存過的回 true，沒存過的回 false。 */
   @Test
   void existsByCodeReflectsSavedCodes() {
-    repository.saveAndFlush(newActivity("XMAS-2026"));
+    var code = uniqueCode();
+    repository.saveAndFlush(newActivity(code));
 
-    assertThat(repository.existsByCode("XMAS-2026")).isTrue();
-    assertThat(repository.existsByCode("NONE-0000")).isFalse();
+    assertThat(repository.existsByCode(code)).isTrue();
+    assertThat(repository.existsByCode(uniqueCode())).isFalse();
   }
 
   /** 代碼重複時，資料庫的唯一索引會擋下第二筆，錯誤訊息帶有索引名稱。 */
   @Test
   void duplicateCodeIsRejectedByUniqueIndex() {
-    repository.saveAndFlush(newActivity("XMAS-2026"));
+    var code = uniqueCode();
+    repository.saveAndFlush(newActivity(code));
 
     // Service 靠錯誤訊息裡的索引名稱，分辨「代碼重複」與其他約束違反，所以要確認 SQL Server 的訊息真的帶有這個名稱
-    assertThatThrownBy(() -> repository.saveAndFlush(newActivity("XMAS-2026")))
+    assertThatThrownBy(() -> repository.saveAndFlush(newActivity(code)))
         .isInstanceOfSatisfying(
             DataIntegrityViolationException.class,
             ex ->
@@ -81,7 +86,8 @@ class ActivityRepositoryTest {
   /** 每次更新，版本號加 1。 */
   @Test
   void updateIncrementsVersion() {
-    var activity = repository.saveAndFlush(newActivity("XMAS-2026"));
+    var code = uniqueCode();
+    var activity = repository.saveAndFlush(newActivity(code));
 
     activity.update("聖誕節加碼", "event@example.com", STARTS_AT, ENDS_AT, 200);
     repository.saveAndFlush(activity);
@@ -92,7 +98,8 @@ class ActivityRepositoryTest {
   /** 拿舊版本的資料存檔會失敗：模擬兩個人同時編輯，後存的人被擋下。 */
   @Test
   void updatingStaleCopyFailsWithOptimisticLock() {
-    var id = repository.saveAndFlush(newActivity("XMAS-2026")).getId();
+    var code = uniqueCode();
+    var id = repository.saveAndFlush(newActivity(code)).getId();
     entityManager.clear();
 
     // 兩個人都讀到版本 0
@@ -115,7 +122,8 @@ class ActivityRepositoryTest {
   /** 刪除也會比對版本號：拿舊版本的資料刪除，DELETE ... WHERE version = ? 找不到資料列而失敗。 */
   @Test
   void deletingStaleCopyFailsWithOptimisticLock() {
-    var id = repository.saveAndFlush(newActivity("XMAS-2026")).getId();
+    var code = uniqueCode();
+    var id = repository.saveAndFlush(newActivity(code)).getId();
     entityManager.clear();
 
     var stale = repository.findById(id).orElseThrow();
@@ -136,9 +144,9 @@ class ActivityRepositoryTest {
   /** 分頁查詢只取一頁的筆數，並用多查一筆的方式得知還有沒有下一頁，不執行 COUNT。 */
   @Test
   void findAllByReturnsOneSliceAndTellsWhetherMoreExist() {
-    repository.saveAndFlush(newActivity("PAGE-0001"));
-    repository.saveAndFlush(newActivity("PAGE-0002"));
-    repository.saveAndFlush(newActivity("PAGE-0003"));
+    repository.saveAndFlush(newActivity(uniqueCode()));
+    repository.saveAndFlush(newActivity(uniqueCode()));
+    repository.saveAndFlush(newActivity(uniqueCode()));
 
     var slice = repository.findAllBy(PageRequest.of(0, 2, Sort.by("id")));
 
@@ -146,7 +154,16 @@ class ActivityRepositoryTest {
     assertThat(slice.hasNext()).isTrue();
   }
 
-  /** 建立一筆欄位齊全的測試活動，只有代碼由呼叫端指定。 */
+  /**
+   * 每次產生不同的活動代碼。
+   *
+   * <p>測試跟練習共用同一個資料庫，裡面可能已經有任何代碼的資料；寫死代碼會跟既有資料撞到唯一索引，所以每個測試用自己的隨機代碼，不假設資料庫是空的。
+   */
+  private static String uniqueCode() {
+    return "T-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+  }
+
+  /** 建立一筆欄位齊全的測試活動，代碼由呼叫端指定。 */
   private static Activity newActivity(String code) {
     return new Activity(code, "聖誕節限量搶購", "event@example.com", STARTS_AT, ENDS_AT, 100);
   }
