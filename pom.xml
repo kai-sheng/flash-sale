@@ -55,6 +55,12 @@
       <scope>runtime</scope>
     </dependency>
 
+    <!-- 冪等鍵存放在 Redis -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-redis</artifactId>
+    </dependency>
+
     <!-- 編譯時自動產生建構子等樣板程式碼，執行時不需要 -->
     <dependency>
       <groupId>org.projectlombok</groupId>
