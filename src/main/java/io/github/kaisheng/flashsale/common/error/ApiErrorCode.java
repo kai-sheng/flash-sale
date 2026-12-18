@@ -22,8 +22,6 @@ public enum ApiErrorCode {
   NOT_ACCEPTABLE("not_acceptable", HttpStatus.NOT_ACCEPTABLE, "無法產生要求的回應格式"),
   UNSUPPORTED_MEDIA_TYPE(
       "unsupported_media_type", HttpStatus.UNSUPPORTED_MEDIA_TYPE, "不支援此 Content-Type"),
-  // 沒有專屬代碼的框架 4xx 共用；回應時沿用框架給的狀態碼，這裡的 400 只是預設值
-  INVALID_REQUEST("invalid_request", HttpStatus.BAD_REQUEST, "請求無效"),
   ACTIVITY_NOT_FOUND("activity_not_found", HttpStatus.NOT_FOUND, "活動不存在"),
   ACTIVITY_NOT_OPEN("activity_not_open", HttpStatus.CONFLICT, "活動尚未開始或已結束"),
   SOLD_OUT("sold_out", HttpStatus.CONFLICT, "名額已滿"),

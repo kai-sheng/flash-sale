@@ -18,6 +18,7 @@ import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -31,6 +32,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
   static final String ERROR_CODE_HEADER = "X-Error-Code";
+
+  // 未歸類的框架 4xx 共用。狀態碼沿用框架給的，不固定，所以不放進 ApiErrorCode
+  static final String INVALID_REQUEST_CODE = "invalid_request";
 
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -71,6 +75,11 @@ public class GlobalExceptionHandler {
     return invalidParameter(ValidationDetailCode.REQUIRED, ex.getParameterName(), "缺少必要參數");
   }
 
+  @ExceptionHandler(MissingRequestHeaderException.class)
+  ResponseEntity<ApiErrorResponse> handleMissingHeader(MissingRequestHeaderException ex) {
+    return invalidParameter(ValidationDetailCode.REQUIRED, ex.getHeaderName(), "缺少必要標頭");
+  }
+
   @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
   ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(
       HttpMediaTypeNotSupportedException ex) {
@@ -108,11 +117,13 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex) {
-    // Spring 自己的例外多半實作 ErrorResponse 並帶狀態碼；4xx 是用戶端的錯，沿用該狀態碼，不算伺服器錯誤
+    // 上面沒歸類到、但 Spring 判定為用戶端錯誤（4xx）的例外：沿用該狀態碼，不算伺服器錯誤。
+    // 寫 WARN 並記下類別名稱，看到就照名稱補一個專屬處理。不記例外訊息，因為可能含用戶端送來的內容
     if (ex instanceof ErrorResponse framework && framework.getStatusCode().is4xxClientError()) {
-      log.debug("Client error from framework: {}", ex.toString());
-      var code = ApiErrorCode.INVALID_REQUEST;
-      return respond(code, framework.getStatusCode(), body(code, null, null, null));
+      var status = framework.getStatusCode();
+      log.warn("Unclassified client error: {} ({})", ex.getClass().getName(), status.value());
+      var body = new ApiErrorResponse(new ErrorDetail(INVALID_REQUEST_CODE, "請求無效", null));
+      return respond(INVALID_REQUEST_CODE, status, body);
     }
     // 例外內容可能含內部資訊，只寫 log，回應一律用固定訊息
     log.error("Unhandled exception", ex);
@@ -142,14 +153,14 @@ public class GlobalExceptionHandler {
 
   private static ResponseEntity<ApiErrorResponse> respond(
       ApiErrorCode code, String message, String target, List<ErrorDetail> details) {
-    return respond(code, code.httpStatus(), body(code, message, target, details));
+    return respond(code.code(), code.httpStatus(), body(code, message, target, details));
   }
 
   private static ResponseEntity<ApiErrorResponse> respond(
-      ApiErrorCode code, HttpStatusCode status, ApiErrorResponse body) {
+      String code, HttpStatusCode status, ApiErrorResponse body) {
     // 明確指定 Content-Type：用戶端的 Accept 不含 JSON 時（406），錯誤回應仍能輸出，不會再次失敗
     return ResponseEntity.status(status)
-        .header(ERROR_CODE_HEADER, code.code())
+        .header(ERROR_CODE_HEADER, code)
         .contentType(MediaType.APPLICATION_JSON)
         .body(body);
   }

@@ -64,8 +64,8 @@
 
 | code | HTTP 狀態 | 何時發生 |
 | --- | --- | --- |
-| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤或缺少參數 |
-| `invalid_request` | 框架給的 4xx | 框架判定為用戶端錯誤，但沒有下面任何一個專屬代碼 |
+| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭 |
+| `invalid_request` | 框架給的 4xx（不固定） | 框架判定為用戶端錯誤，但不屬於這張表的其他任何一種。狀態碼沿用框架的判斷，例如 410、413 |
 | `not_found` | 404 | 路徑不存在 |
 | `activity_not_found` | 404 | 活動不存在 |
 | `order_not_found` | 404 | 訂單不存在 |
@@ -77,15 +77,15 @@
 | `unsupported_media_type` | 415 | 請求的 `Content-Type` 不支援 |
 | `internal_error` | 500 | 未預期的錯誤 |
 
-用戶端造成的錯誤一律回 4xx，不會回 500。只有未預期的錯誤才回 `internal_error`。
+用戶端造成的錯誤一律回 4xx，不會回 500。只有未預期的錯誤（包含資料庫、第三方服務的錯誤）才回 `internal_error`。
 
 ### 驗證明細代碼
 
-驗證失敗時，每個出錯的欄位或參數各一筆 `details`，`target` 是欄位名稱或參數名稱。外層的 `error.code` 一律是 `validation_failed`，每筆明細的 `code` 是下面四個之一：
+驗證失敗時，每個出錯的欄位或參數各一筆 `details`，`target` 是欄位、參數或標頭的名稱。外層的 `error.code` 一律是 `validation_failed`，每筆明細的 `code` 是下面四個之一：
 
 | code | 何時發生 |
 | --- | --- |
-| `required` | 必填卻沒有值：`@NotNull`、`@NotBlank`、`@NotEmpty`，或缺少必要參數 |
+| `required` | 必填卻沒有值：`@NotNull`、`@NotBlank`、`@NotEmpty`，或缺少必要參數、必要標頭 |
 | `out_of_range` | 超出範圍或長度：`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax`、`@Size`、`@Positive`、`@PositiveOrZero`、`@Negative`、`@NegativeOrZero` |
 | `invalid_format` | 格式不對：`@Pattern`、`@Email`，或參數型別錯誤（例如數字欄位傳入文字） |
 | `invalid_value` | 其他驗證規則，包含自訂的驗證註解 |
