@@ -15,8 +15,8 @@ public class BusinessException extends RuntimeException {
 
   private final ApiErrorCode errorCode;
 
-  // 補充給用戶端的結構化資訊，例如哪一個活動。型別不保證可序列化，所以標 transient
-  private final transient Object details;
+  // 出錯的對象，例如欄位或資源名稱；對應失敗回應的 error.target
+  private final String target;
 
   public BusinessException(ApiErrorCode errorCode) {
     this(errorCode, null, null, null);
@@ -26,21 +26,20 @@ public class BusinessException extends RuntimeException {
     this(errorCode, message, null, null);
   }
 
-  public BusinessException(ApiErrorCode errorCode, String message, Object details) {
-    this(errorCode, message, details, null);
+  public BusinessException(ApiErrorCode errorCode, String message, String target) {
+    this(errorCode, message, target, null);
   }
 
   /**
    * @param errorCode 錯誤碼，不可為 null
    * @param message 訊息；為 null 或空白時使用錯誤碼的預設訊息
-   * @param details 補充資訊，可為 null
+   * @param target 出錯的對象，可為 null
    * @param cause 底層原因，可為 null
    */
-  public BusinessException(
-      ApiErrorCode errorCode, String message, Object details, Throwable cause) {
+  public BusinessException(ApiErrorCode errorCode, String message, String target, Throwable cause) {
     super(resolveMessage(errorCode, message), cause, false, false);
     this.errorCode = errorCode;
-    this.details = details;
+    this.target = target;
   }
 
   private static String resolveMessage(ApiErrorCode errorCode, String message) {
@@ -52,7 +51,7 @@ public class BusinessException extends RuntimeException {
     return errorCode;
   }
 
-  public Object details() {
-    return details;
+  public String target() {
+    return target;
   }
 }
