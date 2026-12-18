@@ -51,4 +51,14 @@ public interface ActivityService {
    */
   Versioned<ActivityResponse> updateActivity(
       long id, long expectedVersion, ActivityUpdateRequest request);
+
+  /**
+   * 刪除活動。
+   *
+   * @param id 活動 id
+   * @param expectedVersion 用戶端手上的版本號，來自 {@code If-Match}
+   * @throws io.github.kaisheng.flashsale.common.error.BusinessException 活動不存在為 {@code
+   *     activity_not_found}；版本不符為 {@code precondition_failed}
+   */
+  void deleteActivity(long id, long expectedVersion);
 }

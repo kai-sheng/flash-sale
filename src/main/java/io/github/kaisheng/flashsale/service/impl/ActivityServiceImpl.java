@@ -85,14 +85,7 @@ public class ActivityServiceImpl implements ActivityService {
   public Versioned<ActivityResponse> updateActivity(
       long id, long expectedVersion, ActivityUpdateRequest request) {
     requireEndAfterStart(request.startsAt(), request.endsAt());
-    var activity =
-        activityRepository
-            .findById(id)
-            .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
-    // 第一道防線：用戶端看到的版本已經不是最新的，代表在他編輯期間有人改過，不可覆蓋
-    if (activity.getVersion() != expectedVersion) {
-      throw new BusinessException(ApiErrorCode.PRECONDITION_FAILED);
-    }
+    var activity = findWithVersion(id, expectedVersion);
     activity.update(
         request.name(),
         request.organizerEmail(),
@@ -104,6 +97,32 @@ public class ActivityServiceImpl implements ActivityService {
     // 立刻寫入也才拿得到加 1 後的版本號，放進回應的 ETag。
     var saved = activityRepository.saveAndFlush(activity);
     return new Versioned<>(ActivityResponse.from(saved), saved.getVersion());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  @Transactional
+  public void deleteActivity(long id, long expectedVersion) {
+    var activity = findWithVersion(id, expectedVersion);
+    activityRepository.delete(activity);
+    // 第二道防線：flush 立刻執行 DELETE ... WHERE id = ? AND version = ?，衝突時在這裡就丟出樂觀鎖例外
+    activityRepository.flush();
+  }
+
+  /**
+   * 讀出活動並比對版本號，修改與刪除共用。
+   *
+   * <p>第一道防線：用戶端看到的版本已經不是最新的，代表在他編輯期間有人改過，不可覆蓋或刪除。
+   */
+  private Activity findWithVersion(long id, long expectedVersion) {
+    var activity =
+        activityRepository
+            .findById(id)
+            .orElseThrow(() -> new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND));
+    if (activity.getVersion() != expectedVersion) {
+      throw new BusinessException(ApiErrorCode.PRECONDITION_FAILED);
+    }
+    return activity;
   }
 
   /** 結束時間必須晚於開始時間，否則丟出 validation_failed，target 是 endsAt。 */
