@@ -12,6 +12,7 @@ import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
+import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.entity.Activity;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import java.time.Instant;
@@ -143,6 +144,63 @@ class ActivityServiceImplTest {
 
     assertThatThrownBy(() -> service.createActivity(createRequest(STARTS_AT, ENDS_AT)))
         .isSameAs(other);
+  }
+
+  /** 修改成功：欄位整組更新，回傳寫入後的新版本號。 */
+  @Test
+  void updateActivityAppliesChangesAndReturnsNewVersion() {
+    var stored = storedActivity(1L, 3L);
+    when(repository.findById(1L)).thenReturn(Optional.of(stored));
+    when(repository.saveAndFlush(stored))
+        .thenAnswer(invocation -> {
+          // 模擬 JPA 寫入時把版本號加 1
+          ReflectionTestUtils.setField(stored, "version", 4L);
+          return stored;
+        });
+
+    var result = service.updateActivity(1L, 3L, updateRequest(STARTS_AT, ENDS_AT));
+
+    assertThat(result.version()).isEqualTo(4L);
+    assertThat(result.body().name()).isEqualTo("聖誕節加碼");
+    assertThat(result.body().totalQuota()).isEqualTo(200);
+    assertThat(result.body().code()).isEqualTo("XMAS-2026");
+  }
+
+  /** 第一道防線：用戶端帶來的版本跟資料庫目前的不同，回 precondition_failed，而且不寫入。 */
+  @Test
+  void updateActivityRejectsStaleVersion() {
+    when(repository.findById(1L)).thenReturn(Optional.of(storedActivity(1L, 3L)));
+
+    assertThatThrownBy(() -> service.updateActivity(1L, 2L, updateRequest(STARTS_AT, ENDS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.PRECONDITION_FAILED));
+    verify(repository, never()).saveAndFlush(any());
+  }
+
+  /** 要修改的活動不存在時，回 activity_not_found。 */
+  @Test
+  void updateActivityThrowsWhenNotFound() {
+    when(repository.findById(99L)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.updateActivity(99L, 0L, updateRequest(STARTS_AT, ENDS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
+  }
+
+  /** 修改時一樣檢查結束時間要晚於開始時間，不合法就不查資料庫。 */
+  @Test
+  void updateActivityRejectsEndNotAfterStart() {
+    assertThatThrownBy(() -> service.updateActivity(1L, 3L, updateRequest(ENDS_AT, STARTS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class, ex -> assertThat(ex.target()).isEqualTo("endsAt"));
+    verify(repository, never()).findById(any());
+  }
+
+  /** 建立一筆修改請求，只有時間由呼叫端指定。 */
+  private static ActivityUpdateRequest updateRequest(Instant startsAt, Instant endsAt) {
+    return new ActivityUpdateRequest("聖誕節加碼", "event@example.com", startsAt, endsAt, 200);
   }
 
   /** 建立一筆新增請求，只有時間由呼叫端指定。 */

@@ -2,10 +2,12 @@ package io.github.kaisheng.flashsale.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,6 +18,7 @@ import io.github.kaisheng.flashsale.common.error.BusinessException;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
+import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.service.ActivityService;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -39,6 +43,17 @@ class ActivityControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private ActivityService activityService;
+
+  private static final String VALID_UPDATE_BODY =
+      """
+      {
+        "name": "聖誕節加碼",
+        "organizerEmail": "event@example.com",
+        "startsAt": "2026-12-24T02:00:00Z",
+        "endsAt": "2026-12-24T04:00:00Z",
+        "totalQuota": 200
+      }
+      """;
 
   private static final String VALID_CREATE_BODY =
       """
@@ -246,6 +261,87 @@ class ActivityControllerTest {
                 .content(VALID_CREATE_BODY))
         .andExpect(status().isConflict())
         .andExpect(header().string("X-Error-Code", "activity_code_duplicated"));
+  }
+
+  /** 修改成功：If-Match 的版本號交給 Service，回 200 與新的 ETag。 */
+  @Test
+  void updateActivityPassesIfMatchVersionAndReturnsNewETag() throws Exception {
+    var expectedRequest =
+        new ActivityUpdateRequest(
+            "聖誕節加碼",
+            "event@example.com",
+            Instant.parse("2026-12-24T02:00:00Z"),
+            Instant.parse("2026-12-24T04:00:00Z"),
+            200);
+    when(activityService.updateActivity(eq(1L), eq(3L), eq(expectedRequest)))
+        .thenReturn(new Versioned<>(sampleResponse(), 4L));
+
+    mockMvc
+        .perform(
+            put("/api/activities/1")
+                .header("If-Match", "\"3\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_UPDATE_BODY))
+        .andExpect(status().isOk())
+        .andExpect(header().string("ETag", "\"4\""))
+        .andExpect(jsonPath("$.id").value(1));
+  }
+
+  /** 沒帶 If-Match：回 400，明細 required，target 是標頭名稱。 */
+  @Test
+  void updateActivityWithoutIfMatchReturnsRequired() throws Exception {
+    mockMvc
+        .perform(
+            put("/api/activities/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_UPDATE_BODY))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.details[0].code").value("required"))
+        .andExpect(jsonPath("$.error.details[0].target").value("If-Match"));
+  }
+
+  /** If-Match 格式不對：回 412，不呼叫 Service。 */
+  @Test
+  void updateActivityWithMalformedIfMatchReturnsPreconditionFailed() throws Exception {
+    mockMvc
+        .perform(
+            put("/api/activities/1")
+                .header("If-Match", "3")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_UPDATE_BODY))
+        .andExpect(status().isPreconditionFailed())
+        .andExpect(header().string("X-Error-Code", "precondition_failed"));
+    verify(activityService, never()).updateActivity(any(Long.class), any(Long.class), any());
+  }
+
+  /** 第二道防線：寫入時 @Version 發現被別人搶先改掉，由全域處理轉成 412。 */
+  @Test
+  void optimisticLockFailureBecomesPreconditionFailed() throws Exception {
+    when(activityService.updateActivity(eq(1L), eq(3L), any()))
+        .thenThrow(new ObjectOptimisticLockingFailureException("Activity", 1L));
+
+    mockMvc
+        .perform(
+            put("/api/activities/1")
+                .header("If-Match", "\"3\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_UPDATE_BODY))
+        .andExpect(status().isPreconditionFailed())
+        .andExpect(header().string("X-Error-Code", "precondition_failed"))
+        .andExpect(jsonPath("$.error.code").value("precondition_failed"));
+  }
+
+  /** 修改的 body 一樣要驗證：空 body 回五個 required（沒有 code，代碼不可修改）。 */
+  @Test
+  void updateActivityWithEmptyBodyReportsEveryRequiredField() throws Exception {
+    mockMvc
+        .perform(
+            put("/api/activities/1")
+                .header("If-Match", "\"3\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.details.length()").value(5));
   }
 
   /** 建立一筆固定內容的回應資料。 */
