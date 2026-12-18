@@ -17,6 +17,8 @@ import org.springframework.http.HttpStatus;
 public enum ApiErrorCode {
   INTERNAL_ERROR("internal_error", HttpStatus.INTERNAL_SERVER_ERROR, "內部伺服器錯誤"),
   VALIDATION_FAILED("validation_failed", HttpStatus.BAD_REQUEST, "驗證失敗"),
+  NOT_FOUND("not_found", HttpStatus.NOT_FOUND, "找不到指定的路徑"),
+  METHOD_NOT_ALLOWED("method_not_allowed", HttpStatus.METHOD_NOT_ALLOWED, "不支援此 HTTP 方法"),
   ACTIVITY_NOT_FOUND("activity_not_found", HttpStatus.NOT_FOUND, "活動不存在"),
   ACTIVITY_NOT_OPEN("activity_not_open", HttpStatus.CONFLICT, "活動尚未開始或已結束"),
   SOLD_OUT("sold_out", HttpStatus.CONFLICT, "名額已滿"),
