@@ -3,7 +3,6 @@ package io.github.kaisheng.flashsale.common.error;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -17,7 +16,7 @@ class BusinessExceptionTest {
 
     assertThat(exception.errorCode()).isEqualTo(ApiErrorCode.SOLD_OUT);
     assertThat(exception.getMessage()).isEqualTo("名額已滿");
-    assertThat(exception.details()).isNull();
+    assertThat(exception.target()).isNull();
     assertThat(exception.getCause()).isNull();
   }
 
@@ -27,31 +26,29 @@ class BusinessExceptionTest {
 
     assertThat(exception.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND);
     assertThat(exception.getMessage()).isEqualTo("活動 42 不存在");
-    assertThat(exception.details()).isNull();
+    assertThat(exception.target()).isNull();
     assertThat(exception.getCause()).isNull();
   }
 
   @Test
-  void createsWithMessageAndDetails() {
-    var details = Map.of("activityId", 42);
-
-    var exception = new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND, "活動 42 不存在", details);
+  void createsWithMessageAndTarget() {
+    var exception =
+        new BusinessException(ApiErrorCode.ACTIVITY_NOT_FOUND, "活動 42 不存在", "activityId");
 
     assertThat(exception.getMessage()).isEqualTo("活動 42 不存在");
-    assertThat(exception.details()).isEqualTo(details);
+    assertThat(exception.target()).isEqualTo("activityId");
     assertThat(exception.getCause()).isNull();
   }
 
   @Test
-  void createsWithMessageDetailsAndCause() {
-    var details = Map.of("orderId", 7);
+  void createsWithMessageTargetAndCause() {
     var cause = new IllegalStateException("原始錯誤");
 
     var exception =
-        new BusinessException(ApiErrorCode.ORDER_STATE_INVALID, "訂單已取消", details, cause);
+        new BusinessException(ApiErrorCode.ORDER_STATE_INVALID, "訂單已取消", "orderId", cause);
 
     assertThat(exception.getMessage()).isEqualTo("訂單已取消");
-    assertThat(exception.details()).isEqualTo(details);
+    assertThat(exception.target()).isEqualTo("orderId");
     assertThat(exception.getCause()).isSameAs(cause);
   }
 

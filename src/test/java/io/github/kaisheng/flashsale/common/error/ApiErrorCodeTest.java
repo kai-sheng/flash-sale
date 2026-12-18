@@ -6,6 +6,7 @@ import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.http.HttpStatus;
 
 class ApiErrorCodeTest {
 
@@ -37,6 +38,15 @@ class ApiErrorCodeTest {
   @Test
   void fromCodeFindsMatchingErrorCode() {
     assertThat(ApiErrorCode.fromCode("sold_out")).contains(ApiErrorCode.SOLD_OUT);
+  }
+
+  @Test
+  void routingErrorsMapToMatchingHttpStatus() {
+    assertThat(ApiErrorCode.fromCode("not_found"))
+        .hasValueSatisfying(c -> assertThat(c.httpStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    assertThat(ApiErrorCode.fromCode("method_not_allowed"))
+        .hasValueSatisfying(
+            c -> assertThat(c.httpStatus()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED));
   }
 
   @Test
