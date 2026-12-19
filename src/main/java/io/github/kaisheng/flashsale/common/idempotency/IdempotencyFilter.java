@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,16 +51,13 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
   private static final Pattern KEY_FORMAT = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
 
-  // 處理到一半當機時，鍵在這段時間後自動釋放，用戶端才能重試
-  private static final Duration PROCESSING_TTL = Duration.ofSeconds(60);
-  private static final Duration COMPLETED_TTL = Duration.ofHours(24);
-
   private static final List<String> REPLAYED_HEADERS =
       List.of(HttpHeaders.LOCATION, HttpHeaders.ETAG, HttpHeaders.CONTENT_TYPE);
 
   private static final Logger log = LoggerFactory.getLogger(IdempotencyFilter.class);
 
   private final IdempotencyStore store;
+  private final IdempotencyProperties properties;
 
   // 同型別的 Bean 不只一個，要指名；lombok.config 讓 @Qualifier 複製到產生的建構子
   @Qualifier("handlerExceptionResolver")
@@ -86,7 +82,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
       var key = requireValidKey(request.getHeader(HEADER));
       storeKey = "idem:" + request.getMethod() + ":" + request.getRequestURI() + ":" + key;
       requestHash = sha256(cachedRequest.body());
-      var existing = store.reserve(storeKey, requestHash, PROCESSING_TTL);
+      var existing = store.reserve(storeKey, requestHash, properties.processingTtl());
       if (existing.isPresent()) {
         replay(requireReplayable(existing.get(), requestHash), response);
         return;
@@ -146,7 +142,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
   /**
    * 保存成功的回應。
    *
-   * <p>此時資料已經寫入資料庫，Redis 出錯也不可以讓用戶端收到失敗，否則他會重試而建出第二筆，所以只寫 log。代價是：這個鍵 60 秒後過期，之後用同一個鍵重送會再建一筆。
+   * <p>此時資料已經寫入資料庫，Redis 出錯也不可以讓用戶端收到失敗，否則他會重試而建出第二筆，所以只寫 log。代價是：這個鍵在 processing-ttl
+   * 之後過期，之後用同一個鍵重送會再建一筆。
    */
   private void saveCompleted(
       String storeKey, String requestHash, ContentCachingResponseWrapper response) {
@@ -165,7 +162,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
       store.complete(
           storeKey,
           IdempotencyRecord.completed(requestHash, response.getStatus(), headers, body),
-          COMPLETED_TTL);
+          properties.completedTtl());
     } catch (RuntimeException ex) {
       log.error("Failed to save idempotent response for {}", storeKey, ex);
     }

@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * <p>重點是證明：重送的請求在 Filter 就被攔下，Service 只會被呼叫一次。
  */
 @WebMvcTest(ActivityController.class)
-@Import(IdempotencyFilterTest.InMemoryStoreConfig.class)
+@Import({IdempotencyConfig.class, IdempotencyFilterTest.InMemoryStoreConfig.class})
 @TestPropertySource(
     properties = {
       "flash-sale.idempotency.processing-ttl=7s",

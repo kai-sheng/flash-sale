@@ -20,6 +20,7 @@ import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
 import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
 import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
+import io.github.kaisheng.flashsale.common.idempotency.IdempotencyConfig;
 import io.github.kaisheng.flashsale.common.idempotency.IdempotencyStore;
 import io.github.kaisheng.flashsale.common.web.Versioned;
 import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
@@ -33,6 +34,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.MediaType;
@@ -47,6 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>驗證的是 HTTP 這一層：路徑、狀態碼、標頭、JSON 格式，以及錯誤是否轉成統一的失敗回應。
  */
 @WebMvcTest(ActivityController.class)
+@Import(IdempotencyConfig.class)
 class ActivityControllerTest {
 
   // 對外的 id 是 UUID；內部流水號不會出現在 API
