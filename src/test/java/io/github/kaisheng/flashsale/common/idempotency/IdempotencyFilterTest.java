@@ -1,5 +1,6 @@
 package io.github.kaisheng.flashsale.common.idempotency;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -30,6 +31,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -41,6 +43,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  */
 @WebMvcTest(ActivityController.class)
 @Import(IdempotencyFilterTest.InMemoryStoreConfig.class)
+@TestPropertySource(
+    properties = {
+      "flash-sale.idempotency.processing-ttl=7s",
+      "flash-sale.idempotency.completed-ttl=3m"
+    })
 class IdempotencyFilterTest {
 
   private static final String BODY =
@@ -148,6 +155,17 @@ class IdempotencyFilterTest {
     verify(activityService, times(2)).createActivity(any());
   }
 
+  /** 過期時間來自設定檔：搶占用 processing-ttl，保存成功結果用 completed-ttl。 */
+  @Test
+  void usesTtlsFromConfiguration() throws Exception {
+    when(activityService.createActivity(any())).thenReturn(new Versioned<>(sampleResponse(), 0L));
+
+    mockMvc.perform(create("key-5", BODY)).andExpect(status().isCreated());
+
+    assertThat(store.lastReserveTtl).isEqualTo(Duration.ofSeconds(7));
+    assertThat(store.lastCompleteTtl).isEqualTo(Duration.ofMinutes(3));
+  }
+
   /** 建立一個帶冪等鍵的新增請求。 */
   private static MockHttpServletRequestBuilder create(String key, String body) {
     return post("/api/activities")
@@ -179,14 +197,17 @@ class IdempotencyFilterTest {
     }
   }
 
-  /** 用 ConcurrentHashMap 模擬 Redis：putIfAbsent 對應 SET NX，不處理過期。 */
+  /** 用 ConcurrentHashMap 模擬 Redis：putIfAbsent 對應 SET NX，不處理過期，只記下最後一次收到的過期時間。 */
   static class InMemoryIdempotencyStore implements IdempotencyStore {
 
     private final Map<String, IdempotencyRecord> records = new ConcurrentHashMap<>();
+    private volatile Duration lastReserveTtl;
+    private volatile Duration lastCompleteTtl;
 
     /** {@inheritDoc} */
     @Override
     public Optional<IdempotencyRecord> reserve(String key, String requestHash, Duration ttl) {
+      lastReserveTtl = ttl;
       return Optional.ofNullable(
           records.putIfAbsent(key, IdempotencyRecord.processing(requestHash)));
     }
@@ -194,6 +215,7 @@ class IdempotencyFilterTest {
     /** {@inheritDoc} */
     @Override
     public void complete(String key, IdempotencyRecord record, Duration ttl) {
+      lastCompleteTtl = ttl;
       records.put(key, record);
     }
 
