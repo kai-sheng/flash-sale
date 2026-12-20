@@ -22,11 +22,13 @@ public class RedisIdempotencyStore implements IdempotencyStore {
    * 「鍵不存在就寫入，否則回傳現有值」要在 Redis 裡一次完成。
    *
    * <p>如果拆成 SET NX 失敗後再 GET 兩個指令，中間鍵可能剛好被釋放，GET 會拿到空值。Lua 腳本在 Redis 裡是原子執行的，中間不會插入其他指令。
+   *
+   * <p>存活時間用 PX（毫秒）。用 EX（秒）的話，小於 1 秒的值會變成 0，Redis 會拒絕這個指令。
    */
   private static final RedisScript<String> RESERVE_SCRIPT =
       RedisScript.of(
           """
-          if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) then
+          if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then
             return nil
           end
           return redis.call('GET', KEYS[1])
@@ -44,7 +46,7 @@ public class RedisIdempotencyStore implements IdempotencyStore {
             RESERVE_SCRIPT,
             List.of(key),
             toJson(IdempotencyRecord.processing(requestHash)),
-            Long.toString(ttl.toSeconds()));
+            Long.toString(ttl.toMillis()));
     return Optional.ofNullable(existing)
         .map(json -> jsonMapper.readValue(json, IdempotencyRecord.class));
   }
