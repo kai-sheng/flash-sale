@@ -9,9 +9,9 @@
 | 失敗回應格式 | 已實作 |
 | `X-Correlation-Id` 標頭 | 已實作 |
 | `X-Error-Code` 標頭 | 已實作 |
-| 列表格式（`value`、`nextLink`） | 等第一個列表 API 出現時實作 |
+| 列表格式（`value`、`nextLink`） | 已實作 |
 | 202 非同步回應、`Operation-Location` | 等非同步下單（第 3 段）時實作 |
-| `Location` 標頭 | 等第一個建立資源的 API 出現時實作 |
+| `Location` 標頭 | 已實作 |
 | `Retry-After` 標頭 | 等 202 輪詢、限流（429）、服務不可用（503）出現時實作 |
 
 ## 回應標頭
@@ -22,10 +22,19 @@
 | `X-Error-Code` | 失敗時 | 等於 body 的 `error.code` |
 | `Content-Type: application/json` | 有 body 時 | |
 | `Location` | 201 | 新資源的網址 |
+| `Idempotent-Replayed` | 冪等重送、回傳第一次的回應時 | `true` |
+| `ETag` | 查詢、新增、修改單筆資源成功時 | 資源目前的版本號，含雙引號，例如 `"3"` |
 | `Operation-Location` | 202 | 查詢處理狀態的網址 |
 | `Retry-After` | 202 輪詢中、429、503 | 建議幾秒後再試 |
 
 `X-Correlation-Id` 的合法格式：長度 1–64，只含英數字與 `-`、`_`、`.`。不合法時直接重新產生，不回錯誤。
+
+## 請求標頭
+
+| 標頭 | 何時需要 | 值 |
+| --- | --- | --- |
+| `Idempotency-Key` | `/api/` 底下的 POST 必填 | 用戶端產生的唯一值，長度 1–64，只含英數字與 `-`、`_`、`.`。同一個鍵 24 小時內重送，回傳第一次的回應，不會重複處理。第一次失敗（非 2xx）時不保存，可用同一個鍵重試 |
+| `If-Match` | 修改、刪除單筆資源時必填 | 上次取得的 `ETag`，原樣送回。沒帶回 400，格式不正確或版本不符回 412 |
 
 ## 成功
 
@@ -64,16 +73,20 @@
 
 | code | HTTP 狀態 | 何時發生 |
 | --- | --- | --- |
-| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭 |
+| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭、`Idempotency-Key` 缺少或格式不正確 |
 | `invalid_request` | 框架給的 4xx（不固定） | 框架判定為用戶端錯誤，但不屬於這張表的其他任何一種。狀態碼沿用框架的判斷，例如 410、413 |
 | `not_found` | 404 | 路徑不存在 |
 | `activity_not_found` | 404 | 活動不存在 |
 | `order_not_found` | 404 | 訂單不存在 |
 | `method_not_allowed` | 405 | 路徑存在，但不支援這個 HTTP 方法 |
 | `not_acceptable` | 406 | `Accept` 指定的格式無法產生。錯誤回應本身仍以 JSON 輸出 |
+| `activity_code_duplicated` | 409 | 新增活動時，活動代碼已存在 |
+| `idempotency_request_in_progress` | 409 | 相同 `Idempotency-Key` 的第一個請求還在處理中 |
 | `activity_not_open` | 409 | 活動尚未開始或已結束 |
 | `sold_out` | 409 | 名額已滿 |
 | `order_state_invalid` | 409 | 訂單狀態不允許此操作 |
+| `precondition_failed` | 412 | `If-Match` 格式不正確，或版本號跟資料庫目前的不同（資料已被其他人修改）。用戶端應重新取得最新資料 |
+| `idempotency_key_reused` | 422 | 同一個 `Idempotency-Key` 被用在內容不同的請求 |
 | `unsupported_media_type` | 415 | 請求的 `Content-Type` 不支援 |
 | `internal_error` | 500 | 未預期的錯誤 |
 

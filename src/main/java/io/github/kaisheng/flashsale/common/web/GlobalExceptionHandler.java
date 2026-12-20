@@ -2,11 +2,13 @@ package io.github.kaisheng.flashsale.common.web;
 
 import io.github.kaisheng.flashsale.common.error.ApiErrorCode;
 import io.github.kaisheng.flashsale.common.error.BusinessException;
+import io.github.kaisheng.flashsale.common.error.InvalidParameterException;
 import io.github.kaisheng.flashsale.common.error.ValidationDetailCode;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -43,6 +45,16 @@ public class GlobalExceptionHandler {
     return respond(ex.errorCode(), ex.getMessage(), ex.target(), null);
   }
 
+  /**
+   * 樂觀鎖衝突：寫入時 {@code WHERE version = ?} 找不到資料列，代表讀出之後被別人搶先修改。
+   *
+   * <p>跟 Service 比對 {@code If-Match} 失敗是同一件事，所以回同一個 412，用戶端只要處理一種情況。
+   */
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ResponseEntity<ApiErrorResponse> handleOptimisticLock(OptimisticLockingFailureException ex) {
+    return respond(ApiErrorCode.PRECONDITION_FAILED, null, null, null);
+  }
+
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<ApiErrorResponse> handleInvalidBody(MethodArgumentNotValidException ex) {
     var details =
@@ -73,6 +85,12 @@ public class GlobalExceptionHandler {
   ResponseEntity<ApiErrorResponse> handleMissingParameter(
       MissingServletRequestParameterException ex) {
     return invalidParameter(ValidationDetailCode.REQUIRED, ex.getParameterName(), "缺少必要參數");
+  }
+
+  /** Filter 等參數綁定管不到的地方丟出的單一參數錯誤，格式與參數綁定失敗相同。 */
+  @ExceptionHandler(InvalidParameterException.class)
+  ResponseEntity<ApiErrorResponse> handleInvalidParameter(InvalidParameterException ex) {
+    return invalidParameter(ex.detailCode(), ex.target(), ex.getMessage());
   }
 
   @ExceptionHandler(MissingRequestHeaderException.class)
