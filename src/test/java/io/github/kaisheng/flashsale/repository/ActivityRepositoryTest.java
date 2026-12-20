@@ -3,7 +3,7 @@ package io.github.kaisheng.flashsale.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.kaisheng.flashsale.TestcontainersConfig;
+import io.github.kaisheng.flashsale.TestcontainersInitializer;
 import io.github.kaisheng.flashsale.entity.Activity;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -12,22 +12,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.ContextConfiguration;
 
 /**
  * 用測試容器裡真的 SQL Server 測試：資料表結構、型別對應、唯一索引與版本號是否如預期。資料表由 Flyway 照常建立。
  *
  * <p>{@code @DataJpaTest} 只載入 JPA 相關元件，每個測試結束自動 Rollback，不會留下資料。 預設會換成記憶體資料庫，所以用 {@code replace =
- * NONE} 指定沿用 {@link TestcontainersConfig} 提供的 SQL Server。
+ * NONE} 指定沿用 {@link TestcontainersInitializer} 提供的 SQL Server。
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(TestcontainersConfig.class)
+@ContextConfiguration(initializers = TestcontainersInitializer.class)
 class ActivityRepositoryTest {
 
   private static final Instant STARTS_AT = Instant.parse("2026-12-24T02:00:00Z");

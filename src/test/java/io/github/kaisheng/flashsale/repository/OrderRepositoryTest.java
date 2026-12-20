@@ -3,7 +3,7 @@ package io.github.kaisheng.flashsale.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.kaisheng.flashsale.TestcontainersConfig;
+import io.github.kaisheng.flashsale.TestcontainersInitializer;
 import io.github.kaisheng.flashsale.entity.Activity;
 import io.github.kaisheng.flashsale.entity.Order;
 import io.github.kaisheng.flashsale.entity.OrderStatus;
@@ -14,13 +14,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.ContextConfiguration;
 
 /** 用測試容器裡真的 SQL Server 測試訂單資料表：欄位型別、唯一鍵，以及查訂單時一併取得活動。 */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(TestcontainersConfig.class)
+@ContextConfiguration(initializers = TestcontainersInitializer.class)
 class OrderRepositoryTest {
 
   private static final Instant CREATED_AT = Instant.parse("2026-12-24T03:00:00.123456Z");

@@ -2,7 +2,7 @@ package io.github.kaisheng.flashsale.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.kaisheng.flashsale.TestcontainersConfig;
+import io.github.kaisheng.flashsale.TestcontainersInitializer;
 import io.github.kaisheng.flashsale.entity.Activity;
 import java.time.Instant;
 import java.util.UUID;
@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ContextConfiguration;
 
 /**
  * 用測試容器裡真的 SQL Server 測試扣名額與修改活動的條件更新：每個條件不成立時，都必須更新 0 列、資料不變。
@@ -19,7 +20,8 @@ import org.springframework.context.annotation.Import;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({TestcontainersConfig.class, ActivityJdbcRepository.class})
+@ContextConfiguration(initializers = TestcontainersInitializer.class)
+@Import(ActivityJdbcRepository.class)
 class ActivityJdbcRepositoryTest {
 
   private static final Instant STARTS_AT = Instant.parse("2026-12-24T02:00:00Z");

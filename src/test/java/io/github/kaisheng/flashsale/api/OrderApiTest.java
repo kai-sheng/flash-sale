@@ -2,7 +2,7 @@ package io.github.kaisheng.flashsale.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.kaisheng.flashsale.TestcontainersConfig;
+import io.github.kaisheng.flashsale.TestcontainersInitializer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ContextConfiguration;
 
 /**
  * 下單的端到端測試：真的 HTTP、真的 SQL Server 與 Redis（測試容器）。
@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * <p>每個測試自己建一個新活動，用活動區分資料，不假設資料庫是空的，也不清資料。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(TestcontainersConfig.class)
+@ContextConfiguration(initializers = TestcontainersInitializer.class)
 class OrderApiTest {
 
   @LocalServerPort private int port;
