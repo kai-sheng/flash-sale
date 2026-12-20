@@ -29,6 +29,7 @@ public enum ApiErrorCode {
   PRECONDITION_FAILED("precondition_failed", HttpStatus.PRECONDITION_FAILED, "資料已被其他人修改，請重新取得最新資料"),
   ACTIVITY_NOT_FOUND("activity_not_found", HttpStatus.NOT_FOUND, "活動不存在"),
   ACTIVITY_CODE_DUPLICATED("activity_code_duplicated", HttpStatus.CONFLICT, "活動代碼已存在"),
+  ACTIVITY_HAS_ORDERS("activity_has_orders", HttpStatus.CONFLICT, "活動已經有訂單，不能刪除"),
   ACTIVITY_NOT_OPEN("activity_not_open", HttpStatus.CONFLICT, "活動尚未開始或已結束"),
   SOLD_OUT("sold_out", HttpStatus.CONFLICT, "名額已滿"),
   TOTAL_QUOTA_BELOW_SOLD("total_quota_below_sold", HttpStatus.CONFLICT, "總名額不可少於已售出的數量"),

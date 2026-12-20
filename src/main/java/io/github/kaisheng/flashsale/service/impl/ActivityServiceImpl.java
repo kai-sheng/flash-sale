@@ -9,6 +9,7 @@ import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.entity.Activity;
+import io.github.kaisheng.flashsale.entity.Order;
 import io.github.kaisheng.flashsale.repository.ActivityJdbcRepository;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import io.github.kaisheng.flashsale.service.ActivityService;
@@ -116,8 +117,16 @@ public class ActivityServiceImpl implements ActivityService {
   public void deleteActivity(UUID id, long expectedVersion) {
     var activity = findWithVersion(id, expectedVersion);
     activityRepository.delete(activity);
-    // 第二道防線：flush 立刻執行 DELETE ... WHERE id = ? AND version = ?，衝突時在這裡就丟出樂觀鎖例外
-    activityRepository.flush();
+    try {
+      // 第二道防線：flush 立刻執行 DELETE ... WHERE id = ? AND version = ?，衝突時在這裡就丟出樂觀鎖例外
+      activityRepository.flush();
+    } catch (DataIntegrityViolationException ex) {
+      // 活動已經有訂單：訂單的外鍵擋下 DELETE。只轉換這一個外鍵，其他約束違反照原樣往上丟
+      if (isOrdersReference(ex)) {
+        throw new BusinessException(ApiErrorCode.ACTIVITY_HAS_ORDERS, null, null, ex);
+      }
+      throw ex;
+    }
   }
 
   /**
@@ -167,6 +176,12 @@ public class ActivityServiceImpl implements ActivityService {
       throw new InvalidParameterException(
           ValidationDetailCode.INVALID_VALUE, "endsAt", "結束時間必須晚於開始時間");
     }
+  }
+
+  /** 從資料庫錯誤訊息裡的外鍵名稱，判斷是不是被訂單參照；其他約束違反不可誤判。 */
+  private static boolean isOrdersReference(DataIntegrityViolationException ex) {
+    var message = ex.getMostSpecificCause().getMessage();
+    return message != null && message.contains(Order.ACTIVITY_FOREIGN_KEY);
   }
 
   /** 從資料庫錯誤訊息裡的索引名稱，判斷是不是代碼重複；其他約束違反不可誤判。 */

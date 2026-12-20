@@ -26,6 +26,9 @@ public class Order {
   /** (activity_id, user_id) 唯一鍵的名稱，與 Flyway 建表 SQL 一致；Service 用它從資料庫錯誤中辨認「重複下單」。 */
   public static final String ACTIVITY_USER_UNIQUE_CONSTRAINT = "uq_orders_activity_user";
 
+  /** 訂單指向活動的外鍵名稱，與 Flyway 建表 SQL 一致；Service 用它辨認「活動已有訂單，不能刪除」。 */
+  public static final String ACTIVITY_FOREIGN_KEY = "fk_orders_activity";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;

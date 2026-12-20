@@ -83,6 +83,7 @@
 | `not_acceptable` | 406 | `Accept` 指定的格式無法產生。錯誤回應本身仍以 JSON 輸出 |
 | `activity_code_duplicated` | 409 | 新增活動時，活動代碼已存在 |
 | `idempotency_request_in_progress` | 409 | 相同 `Idempotency-Key` 的第一個請求還在處理中 |
+| `activity_has_orders` | 409 | 刪除活動時，活動已經有訂單 |
 | `activity_not_open` | 409 | 活動尚未開始或已結束 |
 | `sold_out` | 409 | 名額已滿 |
 | `order_already_exists` | 409 | 同一個人在同一個活動已經下過單 |

@@ -63,7 +63,7 @@ public interface ActivityService {
    * @param id 活動的對外 id
    * @param expectedVersion 用戶端手上的版本號，來自 {@code If-Match}
    * @throws io.github.kaisheng.flashsale.common.error.BusinessException 活動不存在為 {@code
-   *     activity_not_found}；版本不符為 {@code precondition_failed}
+   *     activity_not_found}；版本不符為 {@code precondition_failed}；活動已經有訂單為 {@code activity_has_orders}
    */
   void deleteActivity(UUID id, long expectedVersion);
 }
