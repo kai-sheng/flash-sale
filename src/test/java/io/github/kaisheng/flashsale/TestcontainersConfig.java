@@ -23,8 +23,10 @@ public class TestcontainersConfig {
 
   private static final int REDIS_PORT = 6379;
 
+  // 固定版本標籤：latest 會隨微軟發布新版而改變，同一個 commit 在不同時間跑可能拿到不同版本的資料庫
   private static final MSSQLServerContainer SQL_SERVER =
-      new MSSQLServerContainer(DockerImageName.parse("mcr.microsoft.com/mssql/server:2022-latest"))
+      new MSSQLServerContainer(
+              DockerImageName.parse("mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04"))
           .acceptLicense();
 
   private static final GenericContainer<?> REDIS =
