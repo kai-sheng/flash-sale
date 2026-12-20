@@ -82,7 +82,53 @@ Java、Spring Boot、Spring Data JPA、SQL Server。
 
 ## 如何執行
 
-第 1 段完成後補上。
+需要 JDK 25（專案內附 Maven Wrapper，不需另外安裝 Maven）。
+
+### 環境變數
+
+| 變數 | 必填 | 範例（佔位值） |
+| --- | --- | --- |
+| `DB_URL` | 是 | `jdbc:sqlserver://localhost:1433;databaseName=flash_sale;encrypt=false` |
+| `DB_USERNAME` | 是 | `<db-user>` |
+| `DB_PASSWORD` | 是 | `<db-password>` |
+| `REDIS_HOST` | 是 | `localhost` |
+| `REDIS_PORT` | 是 | `6379` |
+| `REDIS_USERNAME` | 否，預設為空 | `<redis-user>` |
+| `REDIS_PASSWORD` | 否，預設為空 | `<redis-password>` |
+
+資料庫要先建好；資料表由 Flyway 在啟動時建立。
+
+### 本機啟動
+
+```bash
+export DB_URL='jdbc:sqlserver://localhost:1433;databaseName=flash_sale;encrypt=false'
+export DB_USERNAME='<db-user>' DB_PASSWORD='<db-password>'
+export REDIS_HOST=localhost REDIS_PORT=6379
+./mvnw spring-boot:run
+```
+
+```bash
+# 新增活動（POST 一律要帶 Idempotency-Key）
+curl -i -X POST http://localhost:8080/api/activities \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-activity-1' \
+  -d '{"code":"XMAS-2026","name":"聖誕節限量搶購","organizerEmail":"event@example.com","startsAt":"2026-12-24T02:00:00Z","endsAt":"2026-12-24T04:00:00Z","totalQuota":100}'
+
+# 下單（X-User-Id 是暫時做法，之後由登入取代）
+curl -i -X POST http://localhost:8080/api/activities/<activityId>/orders \
+  -H 'Idempotency-Key: demo-order-1' -H 'X-User-Id: 7d0b1c2e-4f5a-4b6c-8d7e-9f0a1b2c3d4e'
+```
+
+API 的回應格式與錯誤代碼見 [`docs/api-response.md`](docs/api-response.md)。
+
+### 測試
+
+```bash
+./mvnw verify
+```
+
+- 需要 Docker，**不需要**任何 `DB_*`、`REDIS_*` 環境變數：SQL Server 與 Redis 由 Testcontainers 在測試時啟動。
+- 第一次執行要下載映像檔，比較久。SQL Server 映像只有 x86-64 版本，在 Apple Silicon 上要靠 Docker 的模擬執行。
+- `verify` 也會執行格式檢查（Spotless）；排版不符時先跑 `./mvnw spotless:apply`。
 
 ## 不做的事
 

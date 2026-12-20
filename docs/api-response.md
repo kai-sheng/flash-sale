@@ -35,6 +35,7 @@
 | --- | --- | --- |
 | `Idempotency-Key` | `/api/` 底下的 POST 必填 | 用戶端產生的唯一值，長度 1–64，只含英數字與 `-`、`_`、`.`。同一個鍵 24 小時內重送，回傳第一次的回應，不會重複處理。第一次失敗（非 2xx）時不保存，可用同一個鍵重試 |
 | `If-Match` | 修改、刪除單筆資源時必填 | 上次取得的 `ETag`，原樣送回。沒帶回 400，格式不正確或版本不符回 412 |
+| `X-User-Id` | 下單時必填 | 下單者的 id（UUID）。沒帶回 400 `required`，不是 UUID 回 400 `invalid_format`，`target` 都是 `X-User-Id`。**暫時做法**：目前沒有登入機制，任何人都能冒用別人的 id；之後由身分驗證取代，這個標頭會移除 |
 
 ## 成功
 
@@ -73,7 +74,7 @@
 
 | code | HTTP 狀態 | 何時發生 |
 | --- | --- | --- |
-| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭、`Idempotency-Key` 缺少或格式不正確 |
+| `validation_failed` | 400 | body 或參數驗證失敗、body 無法解析、參數型別錯誤、缺少必要參數或標頭、`Idempotency-Key` 缺少或格式不正確、`X-User-Id` 缺少或不是 UUID |
 | `invalid_request` | 框架給的 4xx（不固定） | 框架判定為用戶端錯誤，但不屬於這張表的其他任何一種。狀態碼沿用框架的判斷，例如 410、413 |
 | `not_found` | 404 | 路徑不存在 |
 | `activity_not_found` | 404 | 活動不存在 |
@@ -84,6 +85,8 @@
 | `idempotency_request_in_progress` | 409 | 相同 `Idempotency-Key` 的第一個請求還在處理中 |
 | `activity_not_open` | 409 | 活動尚未開始或已結束 |
 | `sold_out` | 409 | 名額已滿 |
+| `order_already_exists` | 409 | 同一個人在同一個活動已經下過單 |
+| `total_quota_below_sold` | 409 | 修改活動時，新的總名額小於已售出的數量 |
 | `order_state_invalid` | 409 | 訂單狀態不允許此操作 |
 | `precondition_failed` | 412 | `If-Match` 格式不正確，或版本號跟資料庫目前的不同（資料已被其他人修改）。用戶端應重新取得最新資料 |
 | `idempotency_key_reused` | 422 | 同一個 `Idempotency-Key` 被用在內容不同的請求 |
