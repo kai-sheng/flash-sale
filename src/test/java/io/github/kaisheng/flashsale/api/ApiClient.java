@@ -62,6 +62,11 @@ final class ApiClient {
         activityJson(null, name, totalQuota, startsAt, endsAt));
   }
 
+  /** 刪除活動。 */
+  ApiResponse deleteActivity(UUID id, String ifMatch) {
+    return send("DELETE", "/api/activities/" + id, Map.of("If-Match", ifMatch), null);
+  }
+
   /** 查詢單一活動。 */
   ApiResponse getActivity(UUID id) {
     return send("GET", "/api/activities/" + id, Map.of(), null);

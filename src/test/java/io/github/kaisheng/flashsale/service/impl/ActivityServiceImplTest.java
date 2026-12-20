@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.entity.Activity;
+import io.github.kaisheng.flashsale.entity.Order;
 import io.github.kaisheng.flashsale.repository.ActivityJdbcRepository;
 import io.github.kaisheng.flashsale.repository.ActivityQuotaState;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
@@ -253,6 +255,36 @@ class ActivityServiceImplTest {
 
     verify(repository).delete(stored);
     verify(repository).flush();
+  }
+
+  /** 活動已經有訂單：外鍵 fk_orders_activity 擋下 DELETE，轉成 activity_has_orders。 */
+  @Test
+  void deleteActivityTranslatesOrdersForeignKeyViolation() {
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
+    doThrow(
+            new DataIntegrityViolationException(
+                "The DELETE statement conflicted with the REFERENCE constraint \""
+                    + Order.ACTIVITY_FOREIGN_KEY
+                    + "\"."))
+        .when(repository)
+        .flush();
+
+    assertThatThrownBy(() -> service.deleteActivity(stored.getPublicId(), 3L))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_HAS_ORDERS));
+  }
+
+  /** 刪除時其他資料完整性錯誤不是「有訂單」，原樣往上丟，不可誤判。 */
+  @Test
+  void deleteActivityRethrowsOtherIntegrityViolations() {
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
+    var other = new DataIntegrityViolationException("REFERENCE constraint \"fk_other_table\"");
+    doThrow(other).when(repository).flush();
+
+    assertThatThrownBy(() -> service.deleteActivity(stored.getPublicId(), 3L)).isSameAs(other);
   }
 
   /** 版本不符時不刪除，回 precondition_failed。 */

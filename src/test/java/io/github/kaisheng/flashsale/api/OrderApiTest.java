@@ -154,6 +154,24 @@ class OrderApiTest {
     assertThat(fetched.json()).isEqualTo(created.json());
   }
 
+  /** 刪除已經有訂單的活動：409 activity_has_orders，活動仍然存在、訂單也還在。 */
+  @Test
+  void deletingActivityWithOrdersIsRejected() {
+    var now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+    var created =
+        api.createActivity(
+            uniqueCode(), 10, now.minus(Duration.ofHours(1)), now.plus(Duration.ofHours(1)));
+    var activityId = created.id();
+    assertThat(api.placeOrder(activityId, UUID.randomUUID()).status()).isEqualTo(201);
+
+    var response = api.deleteActivity(activityId, created.header("ETag"));
+
+    assertThat(response.status()).isEqualTo(409);
+    assertThat(response.errorCode()).isEqualTo("activity_has_orders");
+    assertThat(api.getActivity(activityId).status()).isEqualTo(200);
+    assertThat(orderCount(activityId)).isEqualTo(1);
+  }
+
   /** 查不到的訂單：404 order_not_found。 */
   @Test
   void unknownOrderIsNotFound() {
