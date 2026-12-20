@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,14 +15,26 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 連真的 Redis 測試冪等鍵的存放。
+ * 用測試容器裡真的 Redis 測試冪等鍵的存放。
  *
- * <p>不啟動 Spring，自己用環境變數建立連線，只測這一個類別。每個測試用隨機鍵，結束後刪除，不留資料。
+ * <p>不啟動 Spring，自己連到容器，只測這一個類別。容器由 {@code @Testcontainers} 在這個類別開始前啟動、結束後關閉。每個測試用隨機鍵，結束後刪除，不留資料。
  */
+@Testcontainers
 class RedisIdempotencyStoreTest {
+
+  private static final int REDIS_PORT = 6379;
+
+  @Container
+  private static final GenericContainer<?> REDIS =
+      new GenericContainer<>(DockerImageName.parse("redis:7.4-alpine"))
+          .withExposedPorts(REDIS_PORT);
 
   private static final Duration PROCESSING_TTL = Duration.ofSeconds(60);
   private static final Duration COMPLETED_TTL = Duration.ofHours(24);
@@ -32,14 +45,10 @@ class RedisIdempotencyStoreTest {
   private final List<String> usedKeys = new ArrayList<>();
   private RedisIdempotencyStore store;
 
-  /** 用環境變數建立一條 Redis 連線，所有測試共用。 */
+  /** 連到容器裡的 Redis，所有測試共用一條連線。 */
   @BeforeAll
   static void connect() {
-    var config =
-        new RedisStandaloneConfiguration(
-            System.getenv("REDIS_HOST"), Integer.parseInt(System.getenv("REDIS_PORT")));
-    config.setUsername(System.getenv("REDIS_USERNAME"));
-    config.setPassword(System.getenv("REDIS_PASSWORD"));
+    var config = new RedisStandaloneConfiguration(REDIS.getHost(), REDIS.getMappedPort(REDIS_PORT));
     connectionFactory = new LettuceConnectionFactory(config);
     connectionFactory.afterPropertiesSet();
     redis = new StringRedisTemplate(connectionFactory);
@@ -100,6 +109,17 @@ class RedisIdempotencyStoreTest {
 
     assertThat(existing).contains(completed);
     assertThat(redis.getExpire(key)).isGreaterThan(PROCESSING_TTL.toSeconds());
+  }
+
+  /** 存活時間小於 1 秒：照樣搶占成功，Redis 上的存活時間以毫秒計、不超過指定值。換成秒會變成 0，Redis 會拒絕。 */
+  @Test
+  void reserveSupportsSubSecondTtl() {
+    var key = newKey();
+
+    var existing = store().reserve(key, "hash-1", Duration.ofMillis(500));
+
+    assertThat(existing).isEmpty();
+    assertThat(redis.getExpire(key, TimeUnit.MILLISECONDS)).isBetween(1L, 500L);
   }
 
   /** 釋放後：鍵被刪除，同一個鍵可以重新搶占。 */
