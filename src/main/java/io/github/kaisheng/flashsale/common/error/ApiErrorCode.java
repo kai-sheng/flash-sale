@@ -31,7 +31,9 @@ public enum ApiErrorCode {
   ACTIVITY_CODE_DUPLICATED("activity_code_duplicated", HttpStatus.CONFLICT, "活動代碼已存在"),
   ACTIVITY_NOT_OPEN("activity_not_open", HttpStatus.CONFLICT, "活動尚未開始或已結束"),
   SOLD_OUT("sold_out", HttpStatus.CONFLICT, "名額已滿"),
+  TOTAL_QUOTA_BELOW_SOLD("total_quota_below_sold", HttpStatus.CONFLICT, "總名額不可少於已售出的數量"),
   ORDER_NOT_FOUND("order_not_found", HttpStatus.NOT_FOUND, "訂單不存在"),
+  ORDER_ALREADY_EXISTS("order_already_exists", HttpStatus.CONFLICT, "已經在這個活動下過單"),
   ORDER_STATE_INVALID("order_state_invalid", HttpStatus.CONFLICT, "訂單狀態不允許此操作");
 
   // 代碼重複時 toUnmodifiableMap 會在類別載入時就丟例外，不會等到查找時才出錯

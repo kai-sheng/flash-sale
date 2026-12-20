@@ -42,14 +42,15 @@ public interface ActivityService {
   Versioned<ActivityResponse> createActivity(ActivityCreateRequest request);
 
   /**
-   * 修改活動，整組取代可修改的欄位。
+   * 修改活動，整組取代可修改的欄位。修改總名額時，剩餘名額跟著增減，已售出的數量不變。
    *
    * @param id 活動的對外 id
    * @param expectedVersion 用戶端手上的版本號，來自 {@code If-Match}
    * @param request 已通過欄位驗證的請求
    * @return 修改後的資料與新版本號
    * @throws io.github.kaisheng.flashsale.common.error.BusinessException 活動不存在為 {@code
-   *     activity_not_found}；版本不符為 {@code precondition_failed}
+   *     activity_not_found}；版本不符為 {@code precondition_failed}；新的總名額小於已售出數量為 {@code
+   *     total_quota_below_sold}
    * @throws io.github.kaisheng.flashsale.common.error.InvalidParameterException 結束時間沒有晚於開始時間（{@code
    *     invalid_value}，target 是 {@code endsAt}）
    */

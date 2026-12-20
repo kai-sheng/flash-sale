@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param startsAt 開始時間（UTC）
  * @param endsAt 結束時間（UTC）
  * @param totalQuota 總名額
+ * @param remainingQuota 剩餘名額。下單只扣這個值、不改版本號，所以同一個 ETag 的回應裡，剩餘名額可能不同
  */
 public record ActivityResponse(
     UUID id,
@@ -24,7 +25,8 @@ public record ActivityResponse(
     String organizerEmail,
     Instant startsAt,
     Instant endsAt,
-    int totalQuota) {
+    int totalQuota,
+    int remainingQuota) {
 
   /** 從 Entity 轉成回應資料。 */
   public static ActivityResponse from(Activity activity) {
@@ -35,6 +37,7 @@ public record ActivityResponse(
         activity.getOrganizerEmail(),
         activity.getStartsAt(),
         activity.getEndsAt(),
-        activity.getTotalQuota());
+        activity.getTotalQuota(),
+        activity.getRemainingQuota());
   }
 }
