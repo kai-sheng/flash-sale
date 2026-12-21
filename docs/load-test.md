@@ -81,8 +81,36 @@ B、C 會分成「全部」與每一級（`rate_100`、`rate_200`…）各列一
 | 變數 | 用途 |
 | --- | --- |
 | `MSSQL_SA_PASSWORD` | SQL Server `sa` 帳號的密碼，自己設定。SQL Server 要求至少 8 碼，且包含大寫、小寫、數字、符號其中三類 |
+| `MSSQL_HOST_PORT` | 選填，預設 `1433`。SQL Server 容器對應到本機的連接埠 |
+| `REDIS_HOST_PORT` | 選填，預設 `6379`。Redis 容器對應到本機的連接埠 |
 
 應用程式需要的 `DB_*`、`REDIS_*` 在下面的步驟裡設定，值都指向本機的容器。
+
+### 本機已經有 SQL Server 或 Redis 占用預設連接埠
+
+本機已經裝了 SQL Server（占用 1433）或 Redis（占用 6379）時，`docker compose up` 會因為連接埠被占用而失敗。
+改用其他沒被占用的連接埠，例如 11433、16379：
+
+```bash
+export MSSQL_HOST_PORT=11433
+export REDIS_HOST_PORT=16379
+```
+
+這兩個變數要在執行 `docker compose` 的終端機設定（步驟 1、6 都要）。
+
+應用程式連的是本機的連接埠，所以步驟 2 的 `DB_URL` 與 `REDIS_PORT` 要跟著改成同一個值，取代步驟 2 對應的那兩行：
+
+```bash
+export DB_URL='jdbc:sqlserver://localhost:11433;databaseName=flash_sale;encrypt=false'
+export REDIS_HOST=localhost REDIS_PORT=16379
+```
+
+`verify.sql` 與查鎖等待的指令是在 SQL Server 容器裡面執行、連容器內部的 1433，不受影響，不用改。
+
+### Windows 的注意事項
+
+- 這份文件的指令都是 bash 語法（`export`、`\` 換行、單引號字串），Windows 請在 Git Bash 或 WSL 裡執行，不要用 PowerShell 或命令提示字元。
+- 步驟 4 執行 `verify.sql` 時用了 `<` 把檔案內容送進容器，PowerShell 不支援這種寫法，一定要在 Git Bash 或 WSL 執行。
 
 ### 步驟
 
