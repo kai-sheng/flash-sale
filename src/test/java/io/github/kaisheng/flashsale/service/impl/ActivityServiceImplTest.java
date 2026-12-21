@@ -3,6 +3,9 @@ package io.github.kaisheng.flashsale.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +19,9 @@ import io.github.kaisheng.flashsale.dto.activity.ActivityCreateRequest;
 import io.github.kaisheng.flashsale.dto.activity.ActivityResponse;
 import io.github.kaisheng.flashsale.dto.activity.ActivityUpdateRequest;
 import io.github.kaisheng.flashsale.entity.Activity;
+import io.github.kaisheng.flashsale.entity.Order;
+import io.github.kaisheng.flashsale.repository.ActivityJdbcRepository;
+import io.github.kaisheng.flashsale.repository.ActivityQuotaState;
 import io.github.kaisheng.flashsale.repository.ActivityRepository;
 import java.time.Instant;
 import java.util.List;
@@ -37,7 +43,8 @@ class ActivityServiceImplTest {
   private static final UUID MISSING_ID = UUID.fromString("00000000-0000-4000-8000-000000000099");
 
   private final ActivityRepository repository = mock(ActivityRepository.class);
-  private final ActivityServiceImpl service = new ActivityServiceImpl(repository);
+  private final ActivityJdbcRepository jdbcRepository = mock(ActivityJdbcRepository.class);
+  private final ActivityServiceImpl service = new ActivityServiceImpl(repository, jdbcRepository);
 
   /** 查得到時，回傳轉換後的資料與目前的版本號。 */
   @Test
@@ -84,7 +91,7 @@ class ActivityServiceImplTest {
     assertThat(result.hasNext()).isTrue();
   }
 
-  /** 新增成功：存入資料庫，回傳資料庫產生的 id 與版本號 0。 */
+  /** 新增成功：存入資料庫，回傳資料庫產生的 id 與版本號 0；剩餘名額一開始等於總名額。 */
   @Test
   void createActivitySavesAndReturnsVersionZero() {
     when(repository.existsByCode("XMAS-2026")).thenReturn(false);
@@ -102,6 +109,7 @@ class ActivityServiceImplTest {
     assertThat(result.body().id()).isNotNull();
     assertThat(result.body().code()).isEqualTo("XMAS-2026");
     assertThat(result.body().totalQuota()).isEqualTo(100);
+    assertThat(result.body().remainingQuota()).isEqualTo(100);
   }
 
   /**
@@ -159,51 +167,68 @@ class ActivityServiceImplTest {
         .isSameAs(other);
   }
 
-  /** 修改成功：欄位整組更新，回傳寫入後的新版本號。 */
+  /** 修改成功：用一句 SQL 整組更新（含版本號比對），再讀回最新資料，回傳新的版本號與剩餘名額。 */
   @Test
-  void updateActivityAppliesChangesAndReturnsNewVersion() {
-    var stored = storedActivity(3L);
-    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
-    when(repository.saveAndFlush(stored))
-        .thenAnswer(invocation -> {
-          // 模擬 JPA 寫入時把版本號加 1
-          ReflectionTestUtils.setField(stored, "version", 4L);
-          return stored;
-        });
+  void updateActivityUpdatesInOneStatementAndReturnsReloadedActivity() {
+    var reloaded = storedActivity(4L);
+    var id = reloaded.getPublicId();
+    when(jdbcRepository.update(id, 3L, "聖誕節加碼", "event@example.com", STARTS_AT, ENDS_AT, 200))
+        .thenReturn(true);
+    when(repository.findByPublicId(id)).thenReturn(Optional.of(reloaded));
 
-    var result =
-        service.updateActivity(stored.getPublicId(), 3L, updateRequest(STARTS_AT, ENDS_AT));
+    var result = service.updateActivity(id, 3L, updateRequest(STARTS_AT, ENDS_AT));
 
     assertThat(result.version()).isEqualTo(4L);
-    assertThat(result.body().name()).isEqualTo("聖誕節加碼");
-    assertThat(result.body().totalQuota()).isEqualTo(200);
+    assertThat(result.body().id()).isEqualTo(id);
     assertThat(result.body().code()).isEqualTo("XMAS-2026");
   }
 
-  /** 第一道防線：用戶端帶來的版本跟資料庫目前的不同，回 precondition_failed，而且不寫入。 */
+  /** 更新 0 列、活動的版本號跟用戶端帶來的不同：資料已被別人改過，回 precondition_failed。 */
   @Test
   void updateActivityRejectsStaleVersion() {
-    var stored = storedActivity(3L);
-    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
+    var id = UUID.randomUUID();
+    when(jdbcRepository.update(any(), anyLong(), any(), any(), any(), any(), anyInt()))
+        .thenReturn(false);
+    when(jdbcRepository.findQuotaState(id))
+        .thenReturn(Optional.of(new ActivityQuotaState(4L, STARTS_AT, ENDS_AT, 100, 100)));
 
-    assertThatThrownBy(() ->
-            service.updateActivity(stored.getPublicId(), 2L, updateRequest(STARTS_AT, ENDS_AT)))
+    assertThatThrownBy(() -> service.updateActivity(id, 3L, updateRequest(STARTS_AT, ENDS_AT)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.PRECONDITION_FAILED));
-    verify(repository, never()).saveAndFlush(any());
   }
 
-  /** 要修改的活動不存在時，回 activity_not_found。 */
+  /** 更新 0 列、活動不存在：回 activity_not_found。 */
   @Test
   void updateActivityThrowsWhenNotFound() {
-    when(repository.findByPublicId(MISSING_ID)).thenReturn(Optional.empty());
+    when(jdbcRepository.update(any(), anyLong(), any(), any(), any(), any(), anyInt()))
+        .thenReturn(false);
+    when(jdbcRepository.findQuotaState(MISSING_ID)).thenReturn(Optional.empty());
 
     assertThatThrownBy(
             () -> service.updateActivity(MISSING_ID, 0L, updateRequest(STARTS_AT, ENDS_AT)))
         .isInstanceOfSatisfying(
             BusinessException.class,
             ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_NOT_FOUND));
+  }
+
+  /** 更新 0 列、版本號相同：新的總名額小於已售出數量，回 total_quota_below_sold，target 是 totalQuota。 */
+  @Test
+  void updateActivityRejectsTotalQuotaBelowSold() {
+    var id = UUID.randomUUID();
+    when(jdbcRepository.update(any(), anyLong(), any(), any(), any(), any(), anyInt()))
+        .thenReturn(false);
+    // 總名額 300、剩 50，已售出 250；請求要改成 200
+    when(jdbcRepository.findQuotaState(id))
+        .thenReturn(Optional.of(new ActivityQuotaState(3L, STARTS_AT, ENDS_AT, 300, 50)));
+
+    assertThatThrownBy(() -> service.updateActivity(id, 3L, updateRequest(STARTS_AT, ENDS_AT)))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> {
+              assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.TOTAL_QUOTA_BELOW_SOLD);
+              assertThat(ex.target()).isEqualTo("totalQuota");
+            });
   }
 
   /** 修改時一樣檢查結束時間要晚於開始時間，不合法就不查資料庫。 */
@@ -217,7 +242,7 @@ class ActivityServiceImplTest {
               assertThat(ex.detailCode()).isEqualTo(ValidationDetailCode.INVALID_VALUE);
               assertThat(ex.target()).isEqualTo("endsAt");
             });
-    verify(repository, never()).findByPublicId(any());
+    verify(jdbcRepository, never()).update(any(), anyLong(), any(), any(), any(), any(), anyInt());
   }
 
   /** 刪除成功：刪除後立刻 flush，讓版本衝突在這個方法裡就發生。 */
@@ -230,6 +255,36 @@ class ActivityServiceImplTest {
 
     verify(repository).delete(stored);
     verify(repository).flush();
+  }
+
+  /** 活動已經有訂單：外鍵 fk_orders_activity 擋下 DELETE，轉成 activity_has_orders。 */
+  @Test
+  void deleteActivityTranslatesOrdersForeignKeyViolation() {
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
+    doThrow(
+            new DataIntegrityViolationException(
+                "The DELETE statement conflicted with the REFERENCE constraint \""
+                    + Order.ACTIVITY_FOREIGN_KEY
+                    + "\"."))
+        .when(repository)
+        .flush();
+
+    assertThatThrownBy(() -> service.deleteActivity(stored.getPublicId(), 3L))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            ex -> assertThat(ex.errorCode()).isEqualTo(ApiErrorCode.ACTIVITY_HAS_ORDERS));
+  }
+
+  /** 刪除時其他資料完整性錯誤不是「有訂單」，原樣往上丟，不可誤判。 */
+  @Test
+  void deleteActivityRethrowsOtherIntegrityViolations() {
+    var stored = storedActivity(3L);
+    when(repository.findByPublicId(stored.getPublicId())).thenReturn(Optional.of(stored));
+    var other = new DataIntegrityViolationException("REFERENCE constraint \"fk_other_table\"");
+    doThrow(other).when(repository).flush();
+
+    assertThatThrownBy(() -> service.deleteActivity(stored.getPublicId(), 3L)).isSameAs(other);
   }
 
   /** 版本不符時不刪除，回 precondition_failed。 */

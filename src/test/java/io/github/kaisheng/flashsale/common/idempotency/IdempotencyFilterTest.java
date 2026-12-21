@@ -183,6 +183,7 @@ class IdempotencyFilterTest {
         "event@example.com",
         Instant.parse("2026-12-24T02:00:00Z"),
         Instant.parse("2026-12-24T04:00:00Z"),
+        100,
         100);
   }
 

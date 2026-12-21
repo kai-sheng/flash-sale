@@ -13,7 +13,8 @@ import java.util.UUID;
 /**
  * 限量搶購活動，對應資料表 {@code activity}。
  *
- * <p>只開放建構子與 {@link #update} 改資料，不提供 setter：欄位只能整組一起改，不會出現只改到一半的狀態。
+ * <p>JPA 只負責新增、查詢與刪除，不提供 setter 也不提供修改方法。修改活動由 {@code ActivityJdbcRepository} 用一句條件更新完成：
+ * 版本號、總名額、剩餘名額必須在同一句 SQL 裡一起檢查、一起寫入。
  *
  * <p>{@code @Column} 上的長度與 nullable 只是文件，資料表由 Flyway 的 SQL 檔建立；啟動時 {@code ddl-auto=validate} 會比對兩邊，
  * 對不上就啟動失敗。
@@ -48,10 +49,16 @@ public class Activity {
   @Column(name = "ends_at", nullable = false)
   private Instant endsAt;
 
-  @Column(name = "total_quota", nullable = false)
+  // updatable = false：JPA 的 UPDATE 不寫這個欄位。總名額與剩餘名額要一起調整，只能經由 ActivityJdbcRepository 的條件更新
+  @Column(name = "total_quota", nullable = false, updatable = false)
   private int totalQuota;
 
-  // 包裝型別：新物件為 null，寫入時 JPA 設為 0，之後每次 UPDATE 自動加 1
+  // updatable = false：下單會一直扣這個欄位。若 JPA 把讀出時的舊值整欄寫回，會蓋掉期間的扣減，等於超賣
+  @Column(name = "remaining_quota", nullable = false, updatable = false)
+  private int remainingQuota;
+
+  // 包裝型別：新物件為 null，新增時 JPA 設為 0。修改活動時由 ActivityJdbcRepository 的 SQL 加 1；
+  // 刪除時 JPA 用它組 DELETE ... WHERE version = ?。下單扣名額不改版本號
   @Version
   @Column(name = "version", nullable = false)
   private Long version;
@@ -74,16 +81,8 @@ public class Activity {
     this.startsAt = startsAt;
     this.endsAt = endsAt;
     this.totalQuota = totalQuota;
-  }
-
-  /** 整組更新可修改的欄位。代碼建立後不可修改，所以不在參數裡。 */
-  public void update(
-      String name, String organizerEmail, Instant startsAt, Instant endsAt, int totalQuota) {
-    this.name = name;
-    this.organizerEmail = organizerEmail;
-    this.startsAt = startsAt;
-    this.endsAt = endsAt;
-    this.totalQuota = totalQuota;
+    // 新活動還沒有任何訂單
+    this.remainingQuota = totalQuota;
   }
 
   /** 資料庫產生的流水號，只在內部使用（資料表關聯、排序），不可出現在 API；尚未存入時為 null。 */
@@ -124,6 +123,15 @@ public class Activity {
   /** 總名額，大於 0。 */
   public int getTotalQuota() {
     return totalQuota;
+  }
+
+  /**
+   * 剩餘名額，0 到總名額之間。
+   *
+   * <p>這是讀出當下的值；下單會在資料庫直接扣減，不經過這個物件，所以要最新的值必須重新查詢。
+   */
+  public int getRemainingQuota() {
+    return remainingQuota;
   }
 
   /** 樂觀鎖版本號；尚未存入時為 null，存入後從 0 開始。 */

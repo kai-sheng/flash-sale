@@ -3,7 +3,7 @@ package io.github.kaisheng.flashsale.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.kaisheng.flashsale.TestcontainersConfig;
+import io.github.kaisheng.flashsale.TestcontainersInitializer;
 import io.github.kaisheng.flashsale.entity.Activity;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -12,21 +12,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.ContextConfiguration;
 
 /**
  * 用測試容器裡真的 SQL Server 測試：資料表結構、型別對應、唯一索引與版本號是否如預期。資料表由 Flyway 照常建立。
  *
  * <p>{@code @DataJpaTest} 只載入 JPA 相關元件，每個測試結束自動 Rollback，不會留下資料。 預設會換成記憶體資料庫，所以用 {@code replace =
- * NONE} 指定沿用 {@link TestcontainersConfig} 提供的 SQL Server。
+ * NONE} 指定沿用 {@link TestcontainersInitializer} 提供的 SQL Server。
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(TestcontainersConfig.class)
+@ContextConfiguration(initializers = TestcontainersInitializer.class)
 class ActivityRepositoryTest {
 
   private static final Instant STARTS_AT = Instant.parse("2026-12-24T02:00:00Z");
@@ -36,7 +37,9 @@ class ActivityRepositoryTest {
 
   @Autowired private EntityManager entityManager;
 
-  /** 新增後由資料庫產生 id，版本號從 0 開始。 */
+  @Autowired private JdbcClient jdbc;
+
+  /** 新增後由資料庫產生 id，版本號從 0 開始，剩餘名額等於總名額。 */
   @Test
   void savingNewActivityAssignsIdAndVersionZero() {
     var code = uniqueCode();
@@ -44,6 +47,7 @@ class ActivityRepositoryTest {
 
     assertThat(saved.getId()).isNotNull();
     assertThat(saved.getVersion()).isZero();
+    assertThat(saved.getRemainingQuota()).isEqualTo(saved.getTotalQuota());
   }
 
   /** 對外 id：建立時就產生，存入後可以用它查回同一筆；每筆都不一樣。 */
@@ -104,43 +108,11 @@ class ActivityRepositoryTest {
                     .contains(Activity.CODE_UNIQUE_CONSTRAINT));
   }
 
-  /** 每次更新，版本號加 1。 */
-  @Test
-  void updateIncrementsVersion() {
-    var code = uniqueCode();
-    var activity = repository.saveAndFlush(newActivity(code));
-
-    activity.update("聖誕節加碼", "event@example.com", STARTS_AT, ENDS_AT, 200);
-    repository.saveAndFlush(activity);
-
-    assertThat(activity.getVersion()).isEqualTo(1L);
-  }
-
-  /** 拿舊版本的資料存檔會失敗：模擬兩個人同時編輯，後存的人被擋下。 */
-  @Test
-  void updatingStaleCopyFailsWithOptimisticLock() {
-    var code = uniqueCode();
-    var id = repository.saveAndFlush(newActivity(code)).getId();
-    entityManager.clear();
-
-    // 兩個人都讀到版本 0
-    var first = repository.findById(id).orElseThrow();
-    entityManager.clear();
-    var second = repository.findById(id).orElseThrow();
-    entityManager.clear();
-
-    // 第一個人先存，版本變成 1
-    first.update("第一個人改的", "event@example.com", STARTS_AT, ENDS_AT, 200);
-    repository.saveAndFlush(first);
-    entityManager.clear();
-
-    // 第二個人手上還是版本 0，存檔時 WHERE version = 0 找不到資料列
-    second.update("第二個人改的", "event@example.com", STARTS_AT, ENDS_AT, 300);
-    assertThatThrownBy(() -> repository.saveAndFlush(second))
-        .isInstanceOf(ObjectOptimisticLockingFailureException.class);
-  }
-
-  /** 刪除也會比對版本號：拿舊版本的資料刪除，DELETE ... WHERE version = ? 找不到資料列而失敗。 */
+  /**
+   * 刪除會比對版本號：拿舊版本的資料刪除，DELETE ... WHERE version = ? 找不到資料列而失敗。
+   *
+   * <p>修改活動不經過 JPA（由 ActivityJdbcRepository 的一句 SQL 完成），這裡直接用 SQL 模擬「別人先改了」。
+   */
   @Test
   void deletingStaleCopyFailsWithOptimisticLock() {
     var code = uniqueCode();
@@ -149,10 +121,7 @@ class ActivityRepositoryTest {
 
     var stale = repository.findById(id).orElseThrow();
     entityManager.clear();
-    var latest = repository.findById(id).orElseThrow();
-    latest.update("別人先改了", "event@example.com", STARTS_AT, ENDS_AT, 200);
-    repository.saveAndFlush(latest);
-    entityManager.clear();
+    jdbc.sql("UPDATE activity SET version = version + 1 WHERE id = ?").param(id).update();
 
     assertThatThrownBy(
             () -> {

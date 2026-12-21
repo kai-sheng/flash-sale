@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -106,18 +108,25 @@ class ActivityControllerTest {
                       "organizerEmail": "event@example.com",
                       "startsAt": "2026-12-24T02:00:00Z",
                       "endsAt": "2026-12-24T04:00:00Z",
-                      "totalQuota": 100
+                      "totalQuota": 100,
+                      "remainingQuota": 100
                     }
                     """,
                     true));
   }
 
-  /** 舊的流水號網址（例如 /api/activities/131）不再有效：回 400 invalid_format，不會洩漏內部 id 是否存在。 */
-  @Test
-  void getActivityByNumericIdIsRejected() throws Exception {
+  /**
+   * id 不是 UUID 時回 400，明細代碼 invalid_format，target 是參數名稱 id。
+   *
+   * <p>131 代表舊的流水號網址：不再有效，也不會洩漏內部 id 是否存在；abc 代表任意文字。
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"131", "abc"})
+  void getActivityWithNonUuidIdReturnsInvalidFormat(String id) throws Exception {
     mockMvc
-        .perform(get("/api/activities/131"))
+        .perform(get("/api/activities/" + id))
         .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"))
         .andExpect(jsonPath("$.error.details[0].code").value("invalid_format"))
         .andExpect(jsonPath("$.error.details[0].target").value("id"));
   }
@@ -133,17 +142,6 @@ class ActivityControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(header().string("X-Error-Code", "activity_not_found"))
         .andExpect(jsonPath("$.error.code").value("activity_not_found"));
-  }
-
-  /** id 不是 UUID 時回 400，明細代碼 invalid_format，target 是參數名稱 id。 */
-  @Test
-  void getActivityWithNonNumericIdReturnsInvalidFormat() throws Exception {
-    mockMvc
-        .perform(get("/api/activities/abc"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error.code").value("validation_failed"))
-        .andExpect(jsonPath("$.error.details[0].code").value("invalid_format"))
-        .andExpect(jsonPath("$.error.details[0].target").value("id"));
   }
 
   /** 還有下一頁時，回 value 與 nextLink；nextLink 是完整網址，只把 page 加 1，其他參數不變。 */
@@ -497,6 +495,7 @@ class ActivityControllerTest {
         "event@example.com",
         Instant.parse("2026-12-24T02:00:00Z"),
         Instant.parse("2026-12-24T04:00:00Z"),
+        100,
         100);
   }
 }
